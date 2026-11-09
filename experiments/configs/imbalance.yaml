@@ -4,5 +4,5 @@ grid:
   synth.imbalance: [0.0, 0.5, 1.0, 1.5]
 seeds: [0, 1, 2]
 notes: >
-  imbalance = 1.5 leaves the stable state at ~78% of the time and hypoxia at ~1%.
+  imbalance = 1.5 leaves the stable state at about 75% of the time and hypoxia at 1-2%.
   Per-state recall is in the confusion matrices of the report page.

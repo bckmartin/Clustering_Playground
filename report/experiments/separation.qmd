@@ -1,0 +1,47 @@
+---
+title: "Separation"
+subtitle: "How far apart must states be?"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from IPython.display import Markdown
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+Below a separation of about half the reference distance, no method recovers the states. Every
+method still returns four tidy-looking clusters.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("separation")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-separation
+#| fig-cap: "All methods fail together when states overlap and succeed together when they are well separated; in between, the method matters. Average linkage needs much more separation than the others, and HDBSCAN only starts to work at the largest separations."
+sweep_figure(df, "synth.separation", "ari", x_title="State separation (1 = reference)",
+             y_title="ARI vs true states").show()
+```
+
+## What we learn
+
+* At separation 0.2–0.4 every method's ARI is close to zero. Yet each one still delivers *k*
+  clusters with plausible-looking profiles. Without ground truth, nothing in the output warns
+  you.
+* Between 0.6 and 1.0, k-means, the Gaussian mixture, spectral clustering and the HMM pull ahead
+  of hierarchical average linkage, the SOM and HDBSCAN.
+* The Hopkins statistic is near 1 at **every** separation (see [Evaluation](../evaluation.qmd)),
+  so it cannot warn you either.

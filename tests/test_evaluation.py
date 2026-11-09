@@ -105,3 +105,10 @@ def test_gbtm_loglik_increases_with_restarts_and_centering(small_windows):
     assert b >= a - 1e-6
     c = make_method("gbtm", n_clusters=2, center=True).fit(T)
     assert c.labels_.shape == (len(T),)
+
+
+def test_silhouette_subsample_keeps_tiny_clusters():
+    rng = np.random.default_rng(0)
+    X = np.r_[rng.normal(size=(5000, 2)), rng.normal(10, 0.1, size=(2, 2))]
+    labels = np.r_[np.zeros(5000, int), np.ones(2, int)]
+    assert np.isfinite(ev.silhouette(X, labels, max_samples=100))

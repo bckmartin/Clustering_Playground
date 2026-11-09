@@ -1,0 +1,83 @@
+---
+title: "The multiverse"
+subtitle: "Same data, 32 defensible pipelines"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+The same cohort, analysed with 32 reasonable preprocessing pipelines, gives answers that range
+from excellent to useless, for some methods more than others. This is the configuration
+sensitivity the systematic review warns about.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("multiverse")
+print(design_markdown(meta))
+```
+
+A **multiverse analysis** [@steegen2016] runs every combination of defensible analysis choices
+instead of picking one. Here: window length (10 or 60 min) × scaling (standard or robust) ×
+per-patient scaling (no or yes) × artefact removal (on or off) × missing data (drop or median).
+
+```{python}
+#| label: fig-multiverse
+#| fig-cap: "Each dot is one pipeline applied to the same cohort. k-means, spectral clustering and the Gaussian mixture are fairly robust to these choices; the HMM ranges from the best to among the worst, and average linkage from good to useless."
+order = df.groupby("method")["ari"].median().sort_values().index.tolist()
+fig = go.Figure()
+choice_cols = ["pipeline.window_min", "pipeline.scaling", "pipeline.per_patient_scaling",
+               "pipeline.remove_artefacts", "pipeline.missing"]
+for m in order:
+    sub = df[df.method == m]
+    text = sub[choice_cols].astype(str).agg(" · ".join, axis=1)
+    fig.add_trace(go.Box(x=sub["ari"], y=[style.METHOD_LABELS[m]] * len(sub), name=style.METHOD_LABELS[m],
+                         boxpoints="all", jitter=0.5, pointpos=0, orientation="h",
+                         marker={"color": style.METHOD_COLORS[m], "size": 6, "opacity": 0.7},
+                         line={"color": style.METHOD_COLORS[m]}, fillcolor="rgba(0,0,0,0)",
+                         text=text, hovertemplate="ARI %{x:.2f}<br>%{text}<extra></extra>",
+                         showlegend=False))
+fig.update_layout(xaxis_title="ARI vs true states", height=480, xaxis_range=[-0.05, 1],
+                  margin={"l": 180})
+fig.show()
+```
+
+```{python}
+#| label: tbl-choice-effects
+#| tbl-cap: "Average change in ARI caused by each choice, holding the others fixed (mean over all methods except HDBSCAN). Positive = the second option is better."
+rows = []
+sub = df[df.method != "hdbscan"]
+for col, (a, b) in {"pipeline.window_min": (10, 60), "pipeline.scaling": ("standard", "robust"),
+                    "pipeline.per_patient_scaling": (False, True),
+                    "pipeline.remove_artefacts": (False, True), "pipeline.missing": ("drop", "median")}.items():
+    ga = sub[sub[col].astype(str) == str(a)]["ari"].mean()
+    gb = sub[sub[col].astype(str) == str(b)]["ari"].mean()
+    rows.append({"Choice": col.split(".")[1], "Option A": str(a), "Option B": str(b),
+                 "Mean ARI (A)": ga, "Mean ARI (B)": gb, "B − A": gb - ga})
+pd.DataFrame(rows).round(2)
+```
+
+## What we learn
+
+* No single choice is "wrong", yet the results differ widely. A published clustering is one
+  draw from this distribution. Reporting a multiverse, or at least a sensitivity analysis
+  of the main choices, shows how much the conclusion depends on the pipeline.
+* Methods differ in their sensitivity. Robustness to analysis choices is itself a property
+  worth reporting.
+
+## References
+
+::: {#refs}
+:::

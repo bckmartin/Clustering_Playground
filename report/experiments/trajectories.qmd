@@ -1,0 +1,68 @@
+---
+title: "Trajectories"
+subtitle: "When can patient-level trajectory methods find the groups?"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+Trajectory groups are recoverable only when the trajectory signal is strong relative to
+patient-to-patient baseline differences. With realistic heterogeneity, both methods misassign
+many patients.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("trajectory_heterogeneity")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-traj-heat
+#| fig-cap: "Recovery of trajectory groups (ARI) for each combination of trajectory strength and between-patient heterogeneity: both methods need a strong trajectory effect and low heterogeneity."
+from plotly.subplots import make_subplots
+methods = ["gbtm", "trajectory_kmeans"]
+fig = make_subplots(1, 2, subplot_titles=[style.METHOD_LABELS[m] for m in methods], shared_yaxes=True,
+                    horizontal_spacing=0.08)
+for i, m in enumerate(methods, start=1):
+    g = df[df.method == m].groupby(["synth.trajectory_strength", "synth.heterogeneity"])["ari"].mean().unstack()
+    fig.add_trace(go.Heatmap(z=g.values, x=[str(c) for c in g.columns], y=[str(r) for r in g.index],
+                             zmin=0, zmax=1, colorscale="Blues", showscale=i == 2,
+                             text=np.round(g.values, 2), texttemplate="%{text}",
+                             hovertemplate="strength %{y}, heterogeneity %{x}: ARI %{z:.2f}<extra></extra>"),
+                  1, i)
+    fig.update_xaxes(title_text="Between-patient heterogeneity", row=1, col=i)
+fig.update_yaxes(title_text="Trajectory strength", row=1, col=1)
+fig.update_layout(height=420)
+fig.show()
+```
+
+```{python}
+#| label: fig-traj-n
+#| fig-cap: "On the trajectory cohort, more patients do not fix the problem: ARI stays around 0.4–0.55 from 30 to 120 patients, because the limit is heterogeneity, not sample size."
+df2, _ = load_experiment("trajectory_sample_size")
+sweep_figure(df2, "synth.n_patients", "ari", x_title="Number of patients", y_title="ARI vs true trajectory groups",
+             log_x=True).show()
+```
+
+## What we learn
+
+* GBTM-like mixtures assume patients in a group differ only by noise around the group curve.
+  Real patients have their own baselines, and this assumption breaks first (see the
+  [trajectory method page](../methods/trajectory.qmd), where removing each patient's mean level
+  lifts GBTM from about 0.36 to 0.85 ARI on the trajectory cohort).
+* Collecting more patients does not remove a model misspecification.
+* Removing each patient's baseline answers a different question: it groups patients by the
+  *shape* of their course, not their level. Choose deliberately.

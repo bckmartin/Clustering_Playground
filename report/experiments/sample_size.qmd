@@ -1,0 +1,62 @@
+---
+title: "Sample size"
+subtitle: "How many patients do the methods need?"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+Average accuracy barely depends on cohort size, because every patient contributes many windows.
+What small cohorts lose is **reliability**: results vary much more from one cohort to the next,
+and clusters are less stable. The HMM and spectral clustering need about 20 patients.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("sample_size")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-n-ari
+#| fig-cap: "Mean accuracy is fairly flat from 5 to 80 patients for k-means, the GMM and Ward clustering, but the spread between cohorts (bands) is much wider for small cohorts; the HMM and spectral clustering only reach their full accuracy from about 20 patients."
+sweep_figure(df, "synth.n_patients", "ari", x_title="Number of patients (log scale)",
+             y_title="ARI vs true states", log_x=True).show()
+```
+
+```{python}
+#| label: fig-n-stability
+#| fig-cap: "Stability under patient subsampling grows with cohort size for the GMM, spectral clustering and the HMM; k-means is stable even with very few patients, while hierarchical clustering and the SOM do not become more stable with more patients."
+sweep_figure(df, "synth.n_patients", "stability", x_title="Number of patients (log scale)",
+             y_title="Stability (pairwise ARI between refits)", log_x=True).show()
+```
+
+## What we learn
+
+* The median study in the systematic review had **42 patients** [@tas2025]. In this
+  simulation, 42 patients are enough for most methods. But the states here are **shared** by
+  all patients, and every patient spends time in every state. With rarer states or stronger
+  patient heterogeneity (see [Heterogeneity](heterogeneity.qmd)), small cohorts become far
+  more fragile.
+* With 5–10 patients, the same method on a different cohort can give a very different answer
+  (wide bands). A single small study cannot tell whether it got a lucky or an unlucky draw,
+  which is another reason why [external validation](validation.qmd) matters.
+* Models with more parameters (the HMM's transition matrix and full covariances, the
+  graph of spectral clustering) need more data before they settle.
+
+## References
+
+::: {#refs}
+:::

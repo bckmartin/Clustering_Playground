@@ -1,0 +1,77 @@
+---
+title: "Rare states"
+subtitle: "Imbalanced state occupancy"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from IPython.display import Markdown
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+When one state dominates, ARI can rise while rare states disappear. Always look at per-state
+recovery, not only a single summary score.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("imbalance")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-imbalance
+#| fig-cap: "Most methods lose accuracy as states become imbalanced, but average linkage and HDBSCAN appear to improve: ARI is dominated by the large stable state, which these methods capture as one big cluster."
+sweep_figure(df, "synth.imbalance", "ari", x_title="Imbalance (0 = equal occupancy)",
+             y_title="ARI vs true states").show()
+```
+
+```{python}
+#| label: fig-recall
+#| fig-cap: "Per-state recall at strong imbalance (stable ≈ 75% of the time, hypoxia ≈ 1–2%) in one cohort: the rare states are where methods differ, and where a single ARI hides the most."
+import warnings
+warnings.filterwarnings("ignore")
+from neuroclust.synth import SynthConfig, generate_cohort, STATE_KEYS
+from neuroclust.pipeline import PipelineConfig, run_pipeline
+from neuroclust.methods import make_method
+from neuroclust.evaluation import match_labels
+from neuroclust.report import root_path
+cfg = SynthConfig.from_yaml(root_path("configs/default.yaml"), imbalance=1.5)
+d = run_pipeline(generate_cohort(cfg), PipelineConfig.from_yaml(root_path("configs/default.yaml")))
+rows = []
+for m in style.METHODS:
+    lab = match_labels(d.y, make_method(m, n_clusters=4).fit(d.X, d.lengths).labels_)
+    for k, s in enumerate(STATE_KEYS):
+        sel = d.y == k
+        if sel.any():
+            rows.append({"method": m, "state": style.STATE_SHORT[s], "recall": (lab[sel] == k).mean(),
+                         "n": int(sel.sum())})
+rec = pd.DataFrame(rows)
+fig = go.Figure()
+for k, s in enumerate(STATE_KEYS):
+    sub = rec[rec.state == style.STATE_SHORT[s]]
+    fig.add_trace(go.Bar(x=[style.METHOD_LABELS[m] for m in sub.method], y=sub.recall,
+                         name=f"{style.STATE_SHORT[s]} (n = {sub.n.iloc[0] if len(sub) else 0} windows)",
+                         marker_color=style.STATE_COLORS[s]))
+fig.update_layout(barmode="group", yaxis_title="Recall (share of the state's windows recovered)",
+                  yaxis_range=[0, 1], height=430, legend={"orientation": "h", "y": -0.35})
+fig.show()
+```
+
+## What we learn
+
+* A summary score rewards getting the majority state right. Average linkage "improves" with
+  imbalance because the big stable cluster is easy for it, not because it finds rare states.
+* Hypoxia episodes, the rarest here, are exactly the ones a clinical study would care
+  about most. Report per-cluster sizes and per-state recall when the truth is known, and
+  per-cluster sizes and profiles when it is not.

@@ -1,0 +1,51 @@
+---
+title: "Patient heterogeneity"
+subtitle: "Patient-specific baselines"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from IPython.display import Markdown
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+When patients differ in their baseline physiology, methods start clustering **patients**
+instead of **states**. Scaling each patient separately restores the states, at the cost of
+discarding real differences in level between patients.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("heterogeneity")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-heterogeneity
+#| fig-cap: "With cohort-wide scaling, accuracy collapses as patient offsets grow (spectral clustering and the HMM are hit hardest); with per-patient scaling, most methods stay accurate even at three times the reference heterogeneity."
+sweep_figure(df, "synth.heterogeneity", "ari", x_title="Between-patient heterogeneity (1 = reference)",
+             y_title="ARI vs true states", facet="pipeline.per_patient_scaling",
+             facet_titles={False: "Cohort-wide scaling", True: "Per-patient scaling"}).show()
+```
+
+## What we learn
+
+* Heterogeneity is the single most damaging difficulty in the playground. It is also
+  unavoidable in real cohorts: age, injury, sedation and sensor placement all shift baselines.
+* Methods that follow the local density structure (spectral) or temporal structure (HMM) are
+  hit hardest. Each patient's windows form their own tight, persistent group, which these
+  methods readily treat as a "state".
+* Per-patient scaling is not free. It assumes every patient spends time in every state, and it
+  removes genuine between-patient differences, e.g. a patient whose ICP is *always* high. The
+  question being asked ("which states occur within patients?" vs. "which patients are alike?")
+  should decide the scaling.

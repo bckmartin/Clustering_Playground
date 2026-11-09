@@ -1,0 +1,22 @@
+<script>
+// Re-colour plotly figures when the reader toggles dark mode (figures are built light).
+(function () {
+  function apply() {
+    var dark = document.body.classList.contains("quarto-dark");
+    var ink = dark ? "#F0EFEC" : "#1F1F1F", grid = dark ? "#3A3A37" : "#E6E4DF";
+    var bg = dark ? "#1A1A19" : "#FFFFFF";
+    document.querySelectorAll(".js-plotly-plot").forEach(function (el) {
+      if (!window.Plotly) return;
+      var upd = {"paper_bgcolor": bg, "plot_bgcolor": bg, "font.color": ink, "polar.bgcolor": bg};
+      Object.keys(el.layout || {}).forEach(function (k) {
+        if (/^[xy]axis\d*$/.test(k)) { upd[k + ".gridcolor"] = grid; }
+      });
+      window.Plotly.relayout(el, upd);
+    });
+  }
+  window.addEventListener("load", function () {
+    apply();
+    new MutationObserver(apply).observe(document.body, {attributes: true, attributeFilter: ["class"]});
+  });
+})();
+</script>

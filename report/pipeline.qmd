@@ -1,0 +1,132 @@
+---
+title: "Preprocessing"
+subtitle: "From asynchronous, artefact-ridden device streams to a feature matrix"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
+from neuroclust import style
+from neuroclust.report import default_run, load_experiment, sweep_figure
+from neuroclust.pipeline import PipelineConfig, clean_signal
+from neuroclust.synth import SIGNALS
+from neuroclust.viz.patients import shade_states
+style.use()
+cohort, data, labels = default_run()
+pipe = data.config
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**.
+:::
+
+::: {.takeaway}
+Clustering never sees raw signals. It sees the output of a pipeline, and every step in that
+pipeline is a choice that can change the clusters.
+:::
+
+## The steps
+
+Each step is a small, separately tested function in `neuroclust.pipeline.steps`, and each can be
+switched on or off in the config:
+
+1. **Artefact detection**: a physiological range check, a Hampel filter (robust spike detector)
+   and a flat-line detector, with a 30-second safety margin around every detection.
+2. **Alignment**: all devices are averaged onto a common grid (10 s for ICP/MAP, 1 min for
+   everything).
+3. **Derived signals**: CPP = MAP − ICP, and PRx as the moving correlation of 30 consecutive
+   10-s means of ICP and MAP.
+4. **Gap filling**: gaps of up to 5 minutes are interpolated; longer gaps stay missing.
+5. **Windowing**: minutes are averaged into 10-minute analysis windows (a window needs at
+   least 50% valid data).
+6. **Missing windows and scaling**: windows with any missing feature are dropped, then
+   features are z-scored.
+
+## Artefact removal
+
+```{python}
+#| label: fig-artefacts
+#| fig-cap: "Spikes and frozen segments are removed, at the cost of a few clean samples next to them (blue, from the 30-second safety margin); slow ICP drift is invisible to all three detectors."
+p = cohort.patients[4]
+s_icp = p.signals["icp"]
+spike_t = s_icp.index[p.artefact_masks["icp"]] / 3600
+t_art = float(spike_t[len(spike_t) // 2]) if len(spike_t) else 2.0
+lo, hi = max(0, t_art - 1.5), t_art + 1.5
+fig, axes = plt.subplots(2, 1, figsize=(10, 4.6), sharex=True)
+for ax, sig in zip(axes, ["icp", "map"]):
+    raw = p.signals[sig]
+    clean, removed = clean_signal(raw, sig, pipe)
+    truth = p.artefact_masks[sig]
+    t = raw.index.to_numpy() / 3600
+    sel = (t >= lo) & (t <= hi)
+    edges = np.flatnonzero(np.diff(np.r_[0, (truth & sel).astype(int), 0]))
+    for a, b in zip(edges[::2], edges[1::2]):
+        ax.axvspan(t[a], t[min(b, len(t) - 1)], color=style.OKABE_ITO["vermillion"], alpha=0.15, lw=0)
+    ax.plot(t[sel], raw.values[sel], color=style.INK["muted"], lw=0.7)
+    ax.plot(t[sel], clean.values[sel], color=style.INK["primary"], lw=0.8)
+    fp = removed & ~truth & sel
+    ax.scatter(t[fp], raw.values[fp], s=10, color=style.OKABE_ITO["blue"], zorder=3, lw=0)
+    ax.set_ylabel(style.label(sig))
+    ax.grid(axis="x", visible=False)
+axes[0].legend(handles=[
+    Patch(color=style.OKABE_ITO["vermillion"], alpha=0.3, label="injected artefact"),
+    plt.Line2D([], [], color=style.INK["muted"], label="raw (removed parts)"),
+    plt.Line2D([], [], color=style.INK["primary"], label="kept"),
+    plt.Line2D([], [], color=style.OKABE_ITO["blue"], marker="o", ls="", label="false positive")],
+    loc="lower left", bbox_to_anchor=(0, 1.02), ncol=4, fontsize=8.5)
+axes[1].set_xlabel("Time since monitoring start (h)")
+axes[1].set_xlim(lo, hi)
+fig.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: tbl-detection
+#| tbl-cap: "Artefact detection on the default cohort: share of injected artefact samples found (recall) and share of clean samples wrongly removed."
+rows = []
+for sig in SIGNALS:
+    tp = fn = fp = n_clean = 0
+    for q in cohort.patients:
+        _, m = clean_signal(q.signals[sig], sig, pipe)
+        tr = q.artefact_masks[sig]
+        ok = q.signals[sig].notna().to_numpy() & ~tr
+        tp += (m & tr).sum(); fn += (~m & tr).sum(); fp += (m & ok).sum(); n_clean += ok.sum()
+    rows.append({"Signal": style.label(sig), "Recall": tp / max(tp + fn, 1),
+                 "Clean samples removed": fp / n_clean})
+pd.DataFrame(rows).set_index("Signal").style.format("{:.1%}")
+```
+
+::: {.callout-tip}
+## A hidden bias: ICP drift
+Parenchymal ICP probes drift slowly. A drift of 2 mmHg per day is invisible to every detector
+above, because it looks like physiology. The generator adds it on purpose: many real datasets
+carry this kind of bias without anyone noticing.
+:::
+
+## Does cleaning matter?
+
+```{python}
+#| label: fig-artefact-sweep
+#| fig-cap: "Without cleaning, performance falls as artefacts become more frequent; with cleaning, most methods stay close to their artefact-free accuracy (mean ± SD over 3 seeds)."
+df, _ = load_experiment("artefacts")
+sweep_figure(df, "synth.artefacts_per_day", "ari", x_title="Artefacts per signal per day",
+             y_title="ARI vs true states", facet="pipeline.remove_artefacts",
+             facet_titles={True: "Artefact removal ON", False: "Artefact removal OFF"}).show()
+```
+
+## Why CPP is not a clustering feature
+
+CPP = MAP − ICP is an exact linear combination of two features we already use. Adding it gives
+pressure double weight in distance-based methods, and it makes the covariance matrices of
+Gaussian mixtures and HMMs singular. With CPP included, the full-covariance HMM's ARI dropped
+from 0.77 to 0.51 on the default cohort. CPP is still computed and shown in every
+[profile](profiles.qmd).
+
+## Choices that change the answer
+
+Window length, scaling, per-patient normalisation, artefact handling and missing-data handling
+are all defensible choices. The [multiverse experiment](experiments/multiverse.qmd) runs all
+32 combinations on the same cohort.

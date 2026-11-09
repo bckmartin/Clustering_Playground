@@ -123,3 +123,20 @@ the same course over time".
 Ground truth for a window is its **majority state**. Ground truth for a patient is their
 **trajectory**. Window-level ARI therefore cannot reach 1 when windows mix states. With
 10-minute windows the ceiling is close to 1.
+
+### Evaluation caveats found while building this project
+* **Hopkins statistic.** In 6 dimensions, a single Gaussian cloud scores ≈1, just like our
+  clustered data. We therefore report it next to a single-Gaussian null
+  (`evaluation.hopkins_gaussian_null`) and never on its own.
+* **Silhouette with noise.** HDBSCAN's silhouette is computed on its non-noise windows only,
+  which are the easy, dense ones. That is why it can have the best silhouette and the worst ARI.
+* **Confusion matrices** include a "noise" column and are normalised by the full number of
+  windows per true state, so discarding data cannot look like accuracy.
+* **Stability** refits on 80% patient subsamples, each with a different seed; the score
+  therefore includes seed variance, and two runs share about 60% of their training patients.
+* **GBTM-like BIC** keeps decreasing past the true number of trajectory groups on our cohorts,
+  and Gaussian-mixture BIC on the window data is lowest at k = 7, not 4. BIC rewards modelling
+  patient baselines and curvature with extra components.
+* **Per-patient scaling** removes patient baselines (and with them most of the heterogeneity
+  problem), but it also removes genuine between-patient differences in level. It answers
+  "which states occur within patients?", not "which patients are alike?".

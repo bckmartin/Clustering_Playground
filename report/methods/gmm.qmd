@@ -1,0 +1,191 @@
+---
+title: "Gaussian mixture model"
+subtitle: "Model-based clustering: k Gaussians fitted by expectation-maximisation, with soft membership"
+---
+
+```{python}
+#| label: setup
+import pandas as pd
+import matplotlib.pyplot as plt
+from IPython.display import Markdown
+from neuroclust import style, evaluation as ev
+from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.viz.radar import radar_plotly, radar_small_multiples
+from neuroclust.viz.mechanisms.gmm import gmm_steps
+style.use()
+cohort, data, labels = default_run()
+metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_index("method")
+KEY = "gmm"
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**. The results show how the method behaves under controlled
+conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+A Gaussian mixture describes the data as *k* overlapping bell-shaped clouds, each with its own
+centre, size and orientation. Every window gets a **probability** of belonging to each cluster,
+so uncertainty is part of the answer. It is the accessible stand-in in this playground for the
+model-based and Bayesian approaches in the literature.
+:::
+
+## Intuition
+
+k-means asks "which centre is nearest?". A Gaussian mixture asks "which cloud most plausibly
+produced this window?". Each cloud can be stretched and tilted (a full covariance matrix), so
+a state in which ICP and PbtO₂ move together can be described by one elongated cloud instead of
+being cut in pieces. Windows that sit where two clouds overlap get split membership, for
+example 60% "impaired autoregulation" and 40% "intracranial hypertension", instead of a hard
+label.
+
+## How it works
+
+```{python}
+#| label: fig-mechanism
+#| fig-cap: "Expectation-maximisation alternates between computing each window's membership probabilities and refitting every Gaussian's mean and covariance to them, until the clouds stop changing; windows between clouds keep mixed membership (right, colours blended by probability) (toy 2-D view of 500 synthetic windows; ellipses = 1 and 2 SD)."
+fig = gmm_steps()
+plt.show()
+```
+
+The model is fitted with the **expectation-maximisation (EM)** algorithm [@dempster1977]:
+
+* **E-step:** given the current Gaussians, compute for every window the probability that it
+  came from each one (its *responsibilities*);
+* **M-step:** refit each Gaussian's weight, mean and covariance as a responsibility-weighted
+  average of the windows;
+* repeat until the likelihood stops improving. EM finds a local optimum, so it is restarted
+  from several starting points (`n_init = 3`) and the best fit is kept.
+
+Because the model has a likelihood, the number of clusters can be compared with an
+information criterion such as the **Bayesian information criterion (BIC)** [@schwarz1978], which rewards fit
+and penalises extra parameters. Lower is better. BIC is a guide, not an oracle: it measures
+how well Gaussians describe the data, not whether the clusters mean anything.
+
+## On the synthetic cohort
+
+```{python}
+#| output: asis
+from neuroclust.methods import make_method
+m = metrics.loc[KEY]
+model = make_method(KEY, n_clusters=4, random_state=0).fit(data.X)
+certainty = model.predict_proba(data.X).max(axis=1)
+print(f"On the default cohort ({len(data.X):,} ten-minute windows from {len(cohort)} patients), "
+      f"the Gaussian mixture reaches **ARI {m.ari:.2f}** against the true states "
+      f"(k-means: {metrics.loc['kmeans', 'ari']:.2f}) and a patient-subsampling stability of "
+      f"**{m.stability:.2f}**. Its soft labels add information k-means cannot give: "
+      f"**{(certainty < 0.8).mean():.0%}** of windows have no cluster with a membership "
+      f"probability of 0.8 or more.")
+```
+
+```{python}
+#| output: asis
+from sklearn.mixture import GaussianMixture
+ks = range(1, 9)
+bic = pd.Series({k: GaussianMixture(k, covariance_type="full", n_init=3, random_state=0,
+                                    reg_covar=1e-4).fit(data.X).bic(data.X) for k in ks})
+best = int(bic.idxmin())
+print(f"BIC computed for k = 1 to 8 on the same windows is lowest at **k = {best}**"
+      + (", which matches the four true states." if best == 4 else
+         f", not at the four true states (BIC at k = 4 is {bic[4] - bic[best]:,.0f} higher). "
+         "Likely reasons: the states are slightly curved and patients have different "
+         "baselines, so several Gaussians per state describe the data better than one. "
+         "Choosing *k* by BIC alone would over-split this cohort."))
+```
+
+```{python}
+#| label: fig-radar
+#| fig-cap: "Gaussian mixture cluster profiles (line = median, band = interquartile range), each matched to the most similar true state. Hover for values in physical units."
+from neuroclust.synth import STATE_KEYS
+matched = ev.match_labels(data.y, labels[KEY])
+colors = {i: style.STATE_COLORS[k] for i, k in enumerate(STATE_KEYS)}
+names = {i: f"Cluster → {style.STATE_SHORT[k]}" for i, k in enumerate(STATE_KEYS)}
+radar_plotly(data.profiles, matched, colors, names).show()
+```
+
+```{python}
+#| label: fig-missing
+#| fig-cap: "When gaps are filled with the median, the Gaussian mixture loses accuracy faster than k-means as missingness grows (the HMM, also Gaussian, loses even more), whereas dropping incomplete windows keeps all three flat (mean ± SD over 3 seeds)."
+df, _ = load_experiment("missingness")
+sweep_figure(df, "synth.missing_fraction", "ari", x_title="Fraction of each signal missing",
+             y_title="ARI vs true states", facet="pipeline.missing",
+             facet_titles={"drop": "Drop incomplete windows", "median": "Fill with median"},
+             methods=["kmeans", "gmm", "hmm"]).show()
+```
+
+```{python}
+#| output: asis
+import dataclasses
+import numpy as np
+from neuroclust.pipeline import run_pipeline
+from neuroclust.synth import generate_cohort
+
+hi = df["synth.missing_fraction"].max()
+g = df.groupby(["pipeline.missing", "synth.missing_fraction", "method"])["ari"].mean()
+# One cohort (seed 0) at the highest missingness, gaps filled with the median.
+miss = run_pipeline(generate_cohort(dataclasses.replace(cohort.config, missing_fraction=hi)),
+                    dataclasses.replace(data.config, missing="median"))
+imputed = np.isclose(miss.X, np.median(miss.X, axis=0)).any(axis=1)
+lab = make_method(KEY, n_clusters=4, random_state=0).fit(miss.X).labels_
+big = np.bincount(lab).argmax()
+print(f"At {hi:.0%} missing data with median filling, the mixture's ARI falls to "
+      f"{g.loc[('median', hi, 'gmm')]:.2f} (k-means: {g.loc[('median', hi, 'kmeans')]:.2f}). "
+      "Median filling stacks many windows on exactly the same value of one feature, and a "
+      "flexible covariance can fit a narrow Gaussian to that artificial ridge. In one such "
+      f"cohort, the largest component holds {np.sum(lab == big):,} of {len(lab):,} windows. "
+      f"Almost all of them ({imputed[lab == big].mean():.0%}) contain a filled-in value, while "
+      f"only {np.mean(lab[~imputed] == big):.0%} of the complete windows end up there: the "
+      "component has largely learned the imputation, not a state.")
+```
+
+## Strengths
+
+* Clusters may be elongated, tilted and of different sizes and spreads.
+* Soft membership makes uncertainty explicit: windows between states are flagged, not hidden.
+* A real probability model, so BIC or held-out likelihood can compare different *k* and
+  covariance structures, and the fitted model can label new patients.
+* The same building block (Gaussian emissions) sits inside the
+  [hidden Markov model](hmm.qmd), which adds time.
+
+## Weaknesses
+
+* Still assumes each cluster is **one** Gaussian: curved or multi-modal states are split or
+  merged (see the [shape experiment](../experiments/shape.qmd)).
+* A full covariance needs many parameters (21 covariance entries per cluster for 6 features); with few windows,
+  collinear features (such as CPP next to MAP and ICP) or artificial ridges from imputation,
+  it becomes unstable or degenerate.
+* EM finds local optima and depends on initialisation.
+* *k* must still be chosen, and BIC tends to prefer more components when the data are not
+  truly Gaussian.
+* Ignores time order.
+
+## When to use it in neurocritical care
+
+A reasonable choice when clusters are expected to overlap, for example phases of evolving
+intracranial hypertension, and when it is useful to report how confident each assignment is.
+Handle missing data with care (drop or model it rather than filling it with a constant), keep
+the feature set free of exact linear combinations, and compare BIC-chosen *k* with a
+substantively motivated *k* rather than trusting either alone.
+
+## In the reviewed literature
+
+No reviewed study used a plain Gaussian mixture. **2 of 18** studies in @tas2025 used
+probabilistic graphical or Bayesian models, both by Åkerlund and colleagues on CENTER-TBI data
+[@akerlund2022]. Those models are richer than a Gaussian mixture, but they share its core idea:
+clusters are defined by an explicit probability model, and membership is a probability rather
+than a hard label. The Gaussian mixture is the simplest member of that family.
+
+## Code
+
+```python
+from neuroclust.methods import make_method
+model = make_method("gmm", n_clusters=4, random_state=0).fit(data.X)
+model.labels_                  # most probable cluster per window
+model.predict_proba(data.X)    # membership probabilities, one column per cluster
+model.model_.bic(data.X)       # Bayesian information criterion (lower is better)
+```
+
+## References
+
+::: {#refs}
+:::

@@ -1,0 +1,190 @@
+---
+title: "Hierarchical clustering"
+subtitle: "Agglomerative clustering: merge the closest groups, one step at a time (Ward and average linkage)"
+---
+
+```{python}
+#| label: setup
+import pandas as pd
+import matplotlib.pyplot as plt
+from IPython.display import Markdown
+from neuroclust import style, evaluation as ev
+from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.viz.radar import radar_plotly, radar_small_multiples
+from neuroclust.viz.mechanisms.hierarchical import hierarchical_steps
+style.use()
+cohort, data, labels = default_run()
+metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_index("method")
+KEYS = ["hierarchical_ward", "hierarchical_average"]
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**. The results show how the method behaves under controlled
+conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+Hierarchical clustering builds a whole tree of nested groups, from single windows up to one big
+cluster, and you choose *k* by cutting the tree. The tree is easy to show and explain, but the
+**linkage rule** (how the distance between two groups is defined) quietly decides what the
+clusters look like.
+:::
+
+## Intuition
+
+Start with every 10-minute window as its own cluster. Find the two clusters that are closest
+and merge them. Repeat until only one cluster is left. The full history of merges is a tree
+(the **dendrogram**); cutting it at a chosen height gives a partition into *k* groups.
+Everything depends on what "closest" means for two *groups* of windows:
+
+* **Ward linkage** [@ward1963] merges the pair whose union increases the within-cluster variance least. It
+  has the same goal as k-means and produces compact clusters of similar size.
+* **Average linkage** uses the mean distance between all pairs of windows across the two groups.
+  It does not prefer equal sizes, so a handful of outlying windows can stay a cluster of their
+  own until the very end.
+
+## How it works
+
+```{python}
+#| label: fig-mechanism
+#| fig-cap: "Agglomeration merges the closest groups step by step (top, Ward linkage on 40 windows); on the same 500 windows, Ward cuts the tree into four similar-sized groups while average linkage leaves very unequal clusters, including a small group of outlying windows (bottom; colours follow the true state each cluster overlaps most)."
+fig = hierarchical_steps()
+plt.show()
+```
+
+Two consequences matter in practice:
+
+* the merges are **greedy and final**: a window merged early into the wrong group can never
+  move, unlike in k-means;
+* the full tree needs all pairwise distances, so memory and time grow with the square of the
+  number of windows. In this playground both linkages are fitted on at most 3,000 windows and
+  the remaining windows are labelled by their 5 nearest fitted neighbours.
+
+## On the synthetic cohort
+
+```{python}
+#| output: asis
+w, a, km = metrics.loc["hierarchical_ward"], metrics.loc["hierarchical_average"], metrics.loc["kmeans"]
+print(f"On the default cohort ({len(data.X):,} ten-minute windows from {len(cohort)} patients), "
+      f"Ward linkage reaches **ARI {w.ari:.2f}** against the true states and average linkage "
+      f"**ARI {a.ari:.2f}** (k-means: {km.ari:.2f}). Both are less stable under patient "
+      f"subsampling than k-means: **{w.stability:.2f}** (Ward) and **{a.stability:.2f}** "
+      f"(average), against {km.stability:.2f}. Part of this gap may come from fitting the tree "
+      f"on a 3,000-window subsample.")
+```
+
+```{python}
+#| label: fig-radar
+#| fig-cap: "Ward-linkage cluster profiles (line = median, band = interquartile range), each matched to the most similar true state. Hover for values in physical units."
+from neuroclust.synth import STATE_KEYS
+KEY = "hierarchical_ward"
+matched = ev.match_labels(data.y, labels[KEY])
+colors = {i: style.STATE_COLORS[k] for i, k in enumerate(STATE_KEYS)}
+names = {i: f"Cluster → {style.STATE_SHORT[k]}" for i, k in enumerate(STATE_KEYS)}
+radar_plotly(data.profiles, matched, colors, names).show()
+```
+
+```{python}
+#| label: fig-artefacts
+#| fig-cap: "Without artefact removal, average linkage collapses even at a few artefacts per day while Ward degrades gradually; with artefact removal both stay close to their clean-data accuracy (mean ± SD over 3 seeds)."
+df, _ = load_experiment("artefacts")
+sweep_figure(df, "synth.artefacts_per_day", "ari", x_title="Artefacts per signal per day",
+             y_title="ARI vs true states", facet="pipeline.remove_artefacts",
+             facet_titles={True: "Artefact removal on", False: "Artefact removal off"},
+             methods=["kmeans", *KEYS]).show()
+```
+
+```{python}
+#| output: asis
+g = (df.groupby(["pipeline.remove_artefacts", "synth.artefacts_per_day", "method"])["ari"]
+     .mean())
+off = g.loc[False]
+import dataclasses
+import numpy as np
+from neuroclust.methods import make_method
+from neuroclust.pipeline import run_pipeline
+from neuroclust.synth import generate_cohort
+
+# The default cohort (4 artefacts per day) again, this time without artefact removal.
+raw = run_pipeline(cohort, dataclasses.replace(data.config, remove_artefacts=False))
+sizes = {k: sorted(np.bincount(make_method(k, n_clusters=4).fit(raw.X).labels_))
+         for k in KEYS}
+fmt = lambda s: ", ".join(f"{n:,}" for n in s)
+print(f"Without cleaning, average linkage drops from ARI {off.loc[(0, 'hierarchical_average')]:.2f} "
+      f"with no artefacts to {off.loc[(4, 'hierarchical_average')]:.2f} at 4 artefacts per day "
+      f"(Ward: {off.loc[(0, 'hierarchical_ward')]:.2f} to {off.loc[(4, 'hierarchical_ward')]:.2f}). "
+      f"The cluster sizes show why. On the default cohort without artefact removal, average "
+      f"linkage returns clusters of {fmt(sizes['hierarchical_average'])} windows: it spends part "
+      f"of its *k* on a handful of extreme windows, as in the toy example above. Ward "
+      f"returns {fmt(sizes['hierarchical_ward'])}.")
+```
+
+## Strengths
+
+* The dendrogram shows the structure at **every** *k* at once, which makes the choice of *k*
+  visible rather than hidden.
+* Deterministic: no random initialisation, so the same data always give the same tree.
+* Any distance and linkage can be used, which makes it flexible for unusual features.
+* Ward linkage reaches accuracy close to k-means on the default cohort.
+
+## Weaknesses
+
+* Greedy merges cannot be undone; one early mistake propagates up the tree.
+* Quadratic memory and time: large monitoring datasets need subsampling or aggregation first.
+* The **linkage choice changes the answer**. Average linkage is sensitive to outliers and
+  uncleaned artefacts; Ward assumes compact, similar-sized clusters, just like k-means.
+* Like every static method, it ignores time order.
+
+```{python}
+#| output: asis
+imb, _ = load_experiment("imbalance")
+t = imb.groupby(["synth.imbalance", "method"])["ari"].mean()
+hi = imb["synth.imbalance"].max()
+# One cohort (seed 0) at the highest imbalance: does each linkage keep the dominant state together?
+imb_data = run_pipeline(generate_cohort(dataclasses.replace(cohort.config, imbalance=hi)),
+                        data.config)
+dominant = np.bincount(imb_data.y).argmax()
+share = {}
+for k in KEYS:
+    lab = make_method(k, n_clusters=4).fit(imb_data.X).labels_[imb_data.y == dominant]
+    share[k] = np.bincount(lab).max() / len(lab)
+print(f"A caution when reading comparisons: in the [imbalance experiment](../experiments/imbalance.qmd), "
+      f"average linkage *improves* as one state comes to dominate "
+      f"(ARI {t.loc[(0.0, 'hierarchical_average')]:.2f} to {t.loc[(hi, 'hierarchical_average')]:.2f}), "
+      f"while Ward drops ({t.loc[(0.0, 'hierarchical_ward')]:.2f} to "
+      f"{t.loc[(hi, 'hierarchical_ward')]:.2f}). Ward prefers clusters of similar size, so it "
+      f"splits the dominant state: in one such cohort, its largest cluster holds "
+      f"{share['hierarchical_ward']:.0%} of the dominant state's windows, against "
+      f"{share['hierarchical_average']:.0%} for average linkage. The same bias that hurts average "
+      "linkage with artefacts helps it here, so a single scenario can make either linkage look best.")
+```
+
+## When to use it in neurocritical care
+
+Useful when the sample is small enough to inspect a tree, for example patient-level or
+daily summaries of ICP, CPP, PRx and PbtO₂, and when showing the nested structure is part of
+the message. If you use it, report the linkage and distance you chose, clean artefacts first
+(especially with average linkage), and check whether the main conclusions survive a different
+linkage or a different *k*.
+
+## In the reviewed literature
+
+Hierarchical clustering was the most common method in the systematic review by @tas2025, used in
+**10 of 18** studies. MOCAIP, an analysis of ICP pulse waveform morphology used in 2 of the
+studies, is also based on hierarchical clustering.
+
+## Code
+
+```python
+from neuroclust.methods import make_method
+ward = make_method("hierarchical_ward", n_clusters=4).fit(data.X)
+avg = make_method("hierarchical_average", n_clusters=4).fit(data.X)
+ward.labels_            # cluster per window
+ward.linkage_matrix()   # SciPy linkage matrix of the fitted subsample, for dendrograms
+ward.fit_index_         # which windows were used to build the tree
+```
+
+## References
+
+::: {#refs}
+:::

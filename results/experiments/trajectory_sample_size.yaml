@@ -1,0 +1,38 @@
+hash: 84db2db6c6ad
+runtime_s: 15.4
+experiment:
+  name: trajectory_sample_size
+  question: How many patients do trajectory methods need?
+  base: configs/trajectory.yaml
+  mode: trajectory
+  overrides: {}
+  grid:
+    synth.n_patients:
+    - 15
+    - 30
+    - 60
+    - 120
+  seeds:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  methods: null
+  n_clusters: null
+  hopkins: false
+  stability: false
+  notes: ''
+base_config:
+  synth:
+    n_patients: 60
+    duration_h: 72
+    seed: 0
+    trajectory_strength: 1.5
+    icp_trend_mmhg:
+      improving: -6.0
+      stable: 0.0
+      deteriorating: 8.0
+  pipeline:
+    window_min: 60
+    missing: median

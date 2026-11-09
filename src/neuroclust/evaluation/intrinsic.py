@@ -24,8 +24,16 @@ def silhouette(X: np.ndarray, labels: np.ndarray, max_samples: int = 3000, seed:
     if v is None:
         return float("nan")
     X, labels = v
-    n = min(max_samples, len(X))
-    return float(silhouette_score(X, labels, sample_size=n, random_state=seed))
+    if len(X) > max_samples:
+        rng = np.random.default_rng(seed)
+        idx = rng.choice(len(X), max_samples, replace=False)
+        # Make sure every cluster is represented, even a tiny one.
+        firsts = [np.flatnonzero(labels == k)[0] for k in np.unique(labels)]
+        idx = np.unique(np.r_[idx, firsts])
+        X, labels = X[idx], labels[idx]
+    if len(np.unique(labels)) >= len(labels):
+        return float("nan")
+    return float(silhouette_score(X, labels))
 
 
 def calinski_harabasz(X: np.ndarray, labels: np.ndarray) -> float:

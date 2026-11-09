@@ -1,0 +1,159 @@
+---
+title: "State profiles"
+subtitle: "Spider plots of multimodal physiology per state and per cluster"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import plotly.graph_objects as go
+from neuroclust import style, evaluation as ev
+from neuroclust.report import default_run
+from neuroclust.synth import STATE_KEYS
+from neuroclust.viz.radar import (RADAR_VARIABLES, profile_heatmap, profile_table, radar,
+                                  radar_plotly, radar_small_multiples, _scale, _fmt)
+style.use()
+cohort, data, labels = default_run()
+colors = {i: style.STATE_COLORS[k] for i, k in enumerate(STATE_KEYS)}
+names = {i: style.STATE_SHORT[k] for i, k in enumerate(STATE_KEYS)}
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**. The profiles describe simulated states, not clinical
+phenotypes.
+:::
+
+::: {.takeaway}
+A cluster is only useful if it can be described in physiological terms. Radar ("spider") plots
+show a cluster's typical value on every monitored variable at once: its multimodal fingerprint.
+:::
+
+## How to read these plots
+
+* Each **spoke** is one variable, scaled to the cohort's 5th–95th percentile range. The range is
+  printed in physical units at the tip, so *further out always means higher*, never "worse".
+* The **line** is the cluster median; the **band** is its interquartile range. A wide band
+  means the cluster is heterogeneous on that variable.
+* Related variables sit next to each other: pressures (ICP, CPP, MAP), then heart rate, EEG,
+  oxygenation (PbtO₂) and autoregulation (PRx).
+* Medians beyond the plotted range are drawn on the edge as hollow markers.
+
+::: {.callout-caution}
+## Radar plots can mislead
+The filled area depends on the order of the spokes and grows with the square of the values, so
+compare **spoke by spoke**, not by area. The heatmap below shows the same numbers in a form that
+is easier to read precisely.
+:::
+
+## The true states
+
+```{python}
+#| label: fig-true-radar
+#| fig-cap: "Each simulated state has a distinct multimodal fingerprint: high ICP and low CPP in ICP crises, high PRx in impaired autoregulation, low PbtO₂ with a slow EEG and high heart rate in hypoxia."
+radar_plotly(data.profiles, data.y, colors, names, title="True states (default cohort)").show()
+```
+
+```{python}
+#| label: fig-heatmap
+#| fig-cap: "The same state medians as a heatmap, with values in physical units."
+fig, ax = plt.subplots(figsize=(9, 2.6))
+profile_heatmap(ax, data.profiles, data.y, names)
+fig.tight_layout()
+plt.show()
+```
+
+## What each method finds
+
+Choose a method from the menu. Clusters are matched to the most similar true state, so they
+carry that state's colour. The grey dotted line is the true state for comparison.
+
+```{python}
+#| label: fig-method-radar
+#| fig-cap: "Cluster profiles for every method on the same data. Methods that recover the states reproduce the true fingerprints; HDBSCAN's few non-noise clusters cover only the densest windows."
+lo, hi = _scale(data.profiles, RADAR_VARIABLES)
+cats = [style.VARIABLES[v].name for v in RADAR_VARIABLES]
+truth_tab = profile_table(data.profiles, data.y)
+fig = go.Figure()
+visible_sets = []
+order = list(style.METHODS)
+for mi, m in enumerate(order):
+    matched = ev.match_labels(data.y, labels[m])
+    tab = profile_table(data.profiles, matched)
+    idx = []
+    for k in range(4):
+        for source, dash, width, name_suffix in [(truth_tab, "dot", 1.5, " (true)"),
+                                                 (tab, "solid", 2.6, "")]:
+            if k not in source["median"].index:
+                continue
+            med = source["median"].loc[k].to_numpy()
+            r = np.clip((med - lo) / (hi - lo), -0.05, 1.08)
+            n = int(source["n"].loc[k])
+            col = style.INK["muted"] if dash == "dot" else colors[k]
+            hover = [f"{names[k]}{name_suffix}<br>{style.label(v)}: {_fmt(v, x)}"
+                     for v, x in zip(RADAR_VARIABLES, med)]
+            fig.add_trace(go.Scatterpolar(
+                r=np.r_[r, r[0]], theta=cats + cats[:1], mode="lines+markers",
+                line={"color": col, "width": width, "dash": dash}, marker={"size": 5},
+                name=f"{names[k]}{name_suffix}" + ("" if dash == "dot" else f" (n = {n})"),
+                hovertext=hover + hover[:1], hoverinfo="text", visible=(mi == 0),
+                legendgroup=str(k)))
+            idx.append(len(fig.data) - 1)
+    visible_sets.append(idx)
+buttons = []
+for mi, m in enumerate(order):
+    vis = [False] * len(fig.data)
+    for i in visible_sets[mi]:
+        vis[i] = True
+    ari = ev.ari(data.y, labels[m])
+    buttons.append({"label": style.METHOD_LABELS[m], "method": "update",
+                    "args": [{"visible": vis}, {"title": f"{style.METHOD_LABELS[m]} (ARI {ari:.2f})"}]})
+fig.update_layout(
+    updatemenus=[{"buttons": buttons, "direction": "down", "x": 0, "y": 1.18, "xanchor": "left"}],
+    title=f"{style.METHOD_LABELS[order[0]]} (ARI {ev.ari(data.y, labels[order[0]]):.2f})",
+    polar={"radialaxis": {"range": [-0.05, 1.1], "showticklabels": False},
+           "angularaxis": {"direction": "clockwise", "rotation": 90}},
+    height=600, legend={"orientation": "h", "y": -0.15})
+fig.show()
+```
+
+## One cluster at a time
+
+```{python}
+#| label: fig-small-multiples
+#| fig-cap: "Small multiples make each cluster readable on its own: k-means clusters (colour) against the true state they match best (grey dashed)."
+fig = radar_small_multiples(data.profiles, labels["kmeans"], data.y)
+plt.show()
+```
+
+## Individual patients differ from the cohort
+
+```{python}
+#| label: fig-patient-radar
+#| fig-cap: "The same state looks different in different patients: two synthetic patients' stable-state profiles against the cohort's stable state. Patient baselines shift every spoke, which is why heterogeneity is so damaging (see the heterogeneity experiment)."
+pids = data.meta["patient"].unique()
+offs = {p.pid: p.offsets["icp"] for p in cohort.patients}
+low, high = min(offs, key=offs.get), max(offs, key=offs.get)
+fig, ax = plt.subplots(figsize=(6, 6), subplot_kw={"projection": "polar"})
+stable = (data.y == 0)
+lab = np.full(len(data.y), -1)
+lab[stable] = 0
+lab[stable & (data.meta["patient"] == low).to_numpy()] = 1
+lab[stable & (data.meta["patient"] == high).to_numpy()] = 2
+radar(ax, data.profiles, np.where(stable, 0, -1), {0: style.STATE_COLORS["stable"]},
+      {0: "Cohort, stable state"}, reference=data.profiles)
+radar(ax, data.profiles, lab, {1: style.OKABE_ITO["green"], 2: style.OKABE_ITO["black"]},
+      {1: f"Patient {low} (low ICP baseline)", 2: f"Patient {high} (high ICP baseline)"},
+      reference=data.profiles, show_iqr=False, linestyles={1: "--", 2: "--"})
+ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.08), fontsize=8.5)
+fig.tight_layout()
+plt.show()
+```
+
+## Toward real multimodal data
+
+In real neuromonitoring the "true states" are unknown. A radar of cluster medians, read
+together with the heatmap, stability results and a check on how much clusters change with
+preprocessing, is a compact way to report what a clustering found. It also makes clear what
+it did not find.

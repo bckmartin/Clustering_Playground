@@ -1,0 +1,74 @@
+---
+title: "Experiments"
+subtitle: "One difficulty at a time"
+---
+
+```{python}
+#| label: setup
+import glob
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from neuroclust import style
+from neuroclust.report import root_path, load_experiment
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not
+clinical findings.
+:::
+
+Each experiment starts from the same default cohort (40 patients, 24 h, four states,
+10-minute windows), changes **one** thing, and scores every method against the known truth.
+Each condition is repeated on several independently generated cohorts (seeds), and figures
+show the mean ± 1 SD across them. Configurations live in `experiments/configs/`, and results
+are cached in `results/experiments/` together with the exact configuration that produced
+them.
+
+| Experiment | Question |
+|---|---|
+| [Separation](separation.qmd) | How far apart must states be before the methods can find them? |
+| [Sample size](sample_size.qmd) | How many patients does each method need? |
+| [Heterogeneity](heterogeneity.qmd) | Do differences between patients hide the shared states? |
+| [Noise](noise.qmd) | Which methods tolerate noisy measurements, and does using time help? |
+| [Artefacts](artefacts.qmd) | How much do uncleaned artefacts hurt? |
+| [Missing data](missingness.qmd) | Does it matter how we handle gaps? |
+| [Rare states](imbalance.qmd) | Can the methods find rare states? |
+| [Cluster shape](shape.qmd) | What if clusters are elongated and curved? |
+| [Number of clusters](n_clusters.qmd) | What if k is wrong, and can we tell? |
+| [Window length](window_length.qmd) | How does aggregation change what we find? |
+| [Multimodality](modalities.qmd) | How much does each added signal help? |
+| [Multiverse](multiverse.qmd) | How much do defensible preprocessing choices change the answer? |
+| [External validation](validation.qmd) | Do clusters hold up in an independent cohort? |
+| [Trajectories](trajectories.qmd) | When can trajectory methods recover patient groups? |
+
+## Scorecard
+
+```{python}
+#| label: fig-scorecard
+#| fig-cap: "Mean ARI over all conditions of each experiment (default pipeline settings where an experiment also varies the pipeline). No method wins everywhere, but k-means, the Gaussian mixture, spectral clustering and the HMM are consistently strong; HDBSCAN is consistently weak on these overlapping states."
+rows = {}
+specs = {"separation": None, "sample_size": None, "heterogeneity": ("pipeline.per_patient_scaling", False),
+         "noise": None, "artefacts": ("pipeline.remove_artefacts", True), "missingness": ("pipeline.missing", "drop"),
+         "imbalance": None, "shape": None, "window_length": None, "modalities": None,
+         "multiverse": None}
+for name, filt in specs.items():
+    try:
+        df, _ = load_experiment(name)
+    except FileNotFoundError:
+        continue
+    if filt:
+        df = df[df[filt[0]].astype(str) == str(filt[1])]
+    rows[name.replace("_", " ")] = df.groupby("method")["ari"].mean()
+tab = pd.DataFrame(rows).T[[m for m in style.METHODS]]
+fig = go.Figure(go.Heatmap(z=tab.values, x=[style.METHOD_LABELS[m] for m in tab.columns], y=tab.index,
+                           colorscale="Blues", zmin=0, zmax=1, text=np.round(tab.values, 2),
+                           texttemplate="%{text}", hovertemplate="%{y} · %{x}: mean ARI %{z:.2f}<extra></extra>",
+                           colorbar={"title": "Mean ARI"}))
+fig.update_layout(height=520, xaxis_tickangle=-30, margin={"l": 120})
+fig.show()
+```
+
+Read the scorecard as a summary of *these* simulations, not as a ranking for real data. The
+experiment pages show *where* each method breaks, which matters more than its average.

@@ -1,0 +1,59 @@
+---
+title: "Missing data"
+subtitle: "Gaps, and how we handle them"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from IPython.display import Markdown
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+Dropping incomplete windows costs data but keeps the clusters honest. Filling gaps with the
+median quietly invents "average" windows that drag clusters together.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("missingness")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-missing
+#| fig-cap: "When incomplete windows are dropped, accuracy barely changes even with 30% of each signal missing; median imputation steadily degrades every method, the HMM most."
+sweep_figure(df, "synth.missing_fraction", "ari", x_title="Fraction of each signal missing",
+             y_title="ARI vs true states", facet="pipeline.missing",
+             facet_titles={"drop": "Drop incomplete windows", "median": "Median imputation"}).show()
+```
+
+```{python}
+#| label: fig-n-windows
+#| fig-cap: "The price of dropping: the number of usable windows falls quickly as missingness grows, because a window is lost when any one of six signals is missing."
+g = df[df["pipeline.missing"] == "drop"].drop_duplicates(["synth.missing_fraction", "seed"])
+g = g.groupby("synth.missing_fraction")["n_windows"].mean()
+fig = go.Figure(go.Scatter(x=g.index, y=g.values, mode="lines+markers",
+                           line={"color": style.INK["primary"]}))
+fig.update_layout(xaxis_title="Fraction of each signal missing", yaxis_title="Usable 10-minute windows",
+                  height=330, yaxis_rangemode="tozero")
+fig.show()
+```
+
+## What we learn
+
+* Gaps in our simulation occur at random times, so dropping incomplete windows loses data
+  but does not bias which states remain. In real ICUs, data are often missing *because* of
+  the patient's state (e.g. a probe removed after deterioration), and dropping can then bias
+  the result.
+* Median imputation places windows in the middle of feature space, between the states. The
+  HMM suffers most, because imputed windows break the temporal coherence it relies on.

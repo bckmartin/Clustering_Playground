@@ -195,3 +195,31 @@ def check_page(path: str | Path) -> None:
                 raise RuntimeError(f"{path}: cell {i} failed: {exc!r}") from exc
     finally:
         os.chdir(cwd)
+
+
+def design_markdown(meta: dict) -> str:
+    """A short markdown description of an experiment's design from its saved YAML."""
+    exp = meta["experiment"]
+    base = meta.get("base_config", {}).get("synth", {})
+    over = exp.get("overrides", {}).get("synth", {})
+    n_pat = over.get("n_patients", base.get("n_patients"))
+    hours = over.get("duration_h", base.get("duration_h"))
+    lines = [f"**Question.** {exp['question']}", ""]
+    grid = "; ".join(
+        f"`{k}` ∈ {{{', '.join(str(v) for v in vals)}}}" for k, vals in exp.get("grid", {}).items()
+    )
+    if "pipeline.features" in exp.get("grid", {}):
+        grid = f"{len(exp['grid']['pipeline.features'])} feature sets (see figure)"
+    lines.append(
+        f"**Design.** Everything as in the default cohort except: {grid}. "
+        f"{len(exp['seeds'])} independent cohorts (seeds) per condition"
+        + (
+            f", {n_pat} patients × {hours} h each"
+            if "synth.n_patients" not in exp.get("grid", {})
+            else f", {hours} h each"
+        )
+        + "."
+    )
+    if exp.get("notes"):
+        lines += ["", f"*Note.* {exp['notes'].strip()}"]
+    return "\n".join(lines)

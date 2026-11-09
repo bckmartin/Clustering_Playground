@@ -1,0 +1,46 @@
+---
+title: "Cluster shape"
+subtitle: "Elongated and curved states"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from IPython.display import Markdown
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+Real physiological states are not round blobs. As states become elongated and curved, every
+method loses accuracy. Average linkage collapses; the HMM degrades least.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("shape")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-shape
+#| fig-cap: "Accuracy falls as within-state elongation and curvature grow; the HMM degrades least because the time order of windows carries it through overlapping regions, and average linkage falls apart."
+sweep_figure(df, "synth.shape", "ari", x_title="Within-state elongation / curvature (0 = round)",
+             y_title="ARI vs true states").show()
+```
+
+## What we learn
+
+* Curved, elongated states overlap more at their tips, so all methods suffer. The difference
+  between "shape-aware" (Gaussian mixture, spectral) and "round-cluster" methods (k-means,
+  Ward) is **small** here, because curvature also brings states closer together.
+* Average linkage is very sensitive to elongated tails: it starts to chain clusters together
+  and leaves tiny leftover clusters.
+* Using time (HMM) helps more than modelling shape.

@@ -1,0 +1,23 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --all-groups --python 3.12
+      - name: Lint
+        run: |
+          uv run ruff check src tests scripts experiments
+          uv run ruff format --check src tests scripts experiments
+      - name: Test
+        run: uv run pytest -W ignore

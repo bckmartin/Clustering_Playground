@@ -1,0 +1,59 @@
+---
+title: "Noise"
+subtitle: "Measurement noise, and whether using time helps"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+As measurement noise grows, static methods lose accuracy and start to flicker between states
+from one window to the next. The HMM degrades least, and its detected states stay as
+persistent as the true ones.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("noise")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-noise-ari
+#| fig-cap: "All methods lose accuracy as noise grows, the HMM least (ARI 0.81 → 0.65 from the lowest to the highest noise level) and average linkage most."
+sweep_figure(df, "synth.noise", "ari", x_title="Measurement noise (1 = reference, log scale)",
+             y_title="ARI vs true states", log_x=True).show()
+```
+
+```{python}
+#| label: fig-noise-switch
+#| fig-cap: "Static methods switch state between consecutive 2-minute windows far more often than the truth as noise grows; the HMM's switch rate stays near the true value (dashed)."
+fig = sweep_figure(df, "synth.noise", "switch_rate", x_title="Measurement noise (1 = reference, log scale)",
+                   y_title="Switch rate (share of window pairs that change state)", log_x=True)
+true_sr = df.groupby("synth.noise")["true_switch_rate"].mean()
+fig.add_trace(go.Scatter(x=true_sr.index, y=true_sr.values, mode="lines", name="Truth",
+                         line={"color": style.INK["primary"], "dash": "dash", "width": 2}))
+fig.show()
+```
+
+## What we learn
+
+* Static methods treat each window independently, so a noisy window is simply assigned to
+  whichever cluster it lands nearest. An HMM asks "is this window surprising enough to
+  believe the patient changed state?" The transition matrix acts as a prior on persistence.
+* Average linkage collapses at high noise; its switch rate stays low only because it puts most
+  windows into one big cluster.
+* This experiment uses 2-minute windows. With 10-minute windows, averaging removes most white
+  noise before clustering, so aggregation itself is a form of noise control (see
+  [Window length](window_length.qmd)).

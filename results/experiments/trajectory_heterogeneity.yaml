@@ -1,0 +1,42 @@
+hash: a453bd7bd0d1
+runtime_s: 45.7
+experiment:
+  name: trajectory_heterogeneity
+  question: When can trajectory methods recover the patient groups?
+  base: configs/trajectory.yaml
+  mode: trajectory
+  overrides: {}
+  grid:
+    synth.heterogeneity:
+    - 0.0
+    - 0.5
+    - 1.0
+    - 2.0
+    synth.trajectory_strength:
+    - 0.5
+    - 1.0
+    - 1.5
+    - 2.0
+  seeds:
+  - 0
+  - 1
+  - 2
+  methods: null
+  n_clusters: null
+  hopkins: false
+  stability: false
+  notes: GBTM assumes patients in a group differ only by noise (no patient-specific
+    baseline).
+base_config:
+  synth:
+    n_patients: 60
+    duration_h: 72
+    seed: 0
+    trajectory_strength: 1.5
+    icp_trend_mmhg:
+      improving: -6.0
+      stable: 0.0
+      deteriorating: 8.0
+  pipeline:
+    window_min: 60
+    missing: median

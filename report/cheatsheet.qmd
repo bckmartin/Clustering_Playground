@@ -1,0 +1,81 @@
+---
+title: "Method cheat sheet"
+subtitle: "All methods side by side"
+---
+
+```{python}
+#| label: setup
+import pandas as pd
+from IPython.display import HTML
+from neuroclust import style
+from neuroclust.methods import make_method
+from neuroclust.report import root_path, load_experiment
+metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_index("method")
+traj = pd.read_csv(root_path("results", "default_cohort_trajectory_metrics.csv"))
+```
+
+::: {.callout-note appearance="simple"}
+Numbers come from the synthetic default cohort (ARI, stability) and the 72-hour trajectory
+cohort (trajectory methods). They describe behaviour under these simulations, not performance
+on real patients.
+:::
+
+```{python}
+#| label: tbl-cheatsheet
+#| tbl-cap: "Method cheat sheet. ARI = agreement with the true states on the default cohort; stability = agreement between refits on 80% patient subsamples; review = number of the 18 studies in Tas et al. (2025) using the method family."
+info = {
+    "kmeans": ("Compact, round, similar-sized", "Fast, interpretable centroids, very stable",
+               "Must choose k; round-cluster bias; outliers drag centroids"),
+    "hierarchical_ward": ("Compact (like k-means)", "Dendrogram shows nested structure; choose k after fitting",
+                          "O(n²) memory; greedy merges cannot be undone; less stable"),
+    "hierarchical_average": ("Any, via average distances", "Can follow elongated groups",
+                             "Chains through noise; spends clusters on outliers; unstable"),
+    "gmm": ("Ellipsoids of any orientation/size", "Soft membership probabilities; BIC for k",
+            "Singular with collinear features (e.g. CPP with MAP and ICP)"),
+    "spectral": ("Connected, non-convex", "Follows manifold structure",
+                 "Sensitive to neighbour graph; patient-specific clusters under heterogeneity"),
+    "hdbscan": ("Dense regions of any shape", "No k; labels outliers as noise",
+                "Overlapping states → most data called noise; flattering silhouette"),
+    "som": ("Any (via prototypes)", "Topology-preserving 2-D map for visual exploration",
+            "Two-stage, many tuning parameters; less stable"),
+    "hmm": ("Gaussian per state + transitions", "Uses time; persistent episodes; transition matrix",
+            "Needs long contiguous sequences; sensitive to windowing and imputation"),
+}
+rows = []
+for key, (shape, good, bad) in info.items():
+    m = make_method(key)
+    rows.append({
+        "Method": style.METHOD_LABELS[key], "Family": m.info.family,
+        "k needed": "yes" if m.info.needs_k else "no",
+        "Uses time": "yes" if m.info.temporal else "no",
+        "Cluster shape": shape, "ARI": f"{metrics.loc[key, 'ari']:.2f}",
+        "Stability": f"{metrics.loc[key, 'stability']:.2f}",
+        "Review": str(m.info.review_studies or "–"),
+        "Best at": good, "Watch out for": bad,
+    })
+for key, good, bad in [("gbtm", "Patient-level course over time; membership probabilities",
+                        "Assumes no patient-specific baselines; polynomial curves"),
+                       ("trajectory_kmeans", "Similar shapes even when shifted in time",
+                        "Groups by shape, not by course; not GBTM")]:
+    m = make_method(key)
+    a = traj[(traj.method == key) & (~traj.center)]["ari"].iloc[0]
+    rows.append({"Method": style.METHOD_LABELS[key], "Family": m.info.family, "k needed": "yes",
+                 "Uses time": "yes", "Cluster shape": "Curves over time",
+                 "ARI": f"{a:.2f}*", "Stability": "–", "Review": str(m.info.review_studies or "–"),
+                 "Best at": good, "Watch out for": bad})
+pd.DataFrame(rows).set_index("Method")
+```
+
+\* ARI against the true **trajectory** groups on the 72-hour trajectory cohort (raw ICP).
+
+## Choosing a method: questions to ask
+
+1. **Am I looking for states within patients, or for groups of patients?** States: window-level
+   methods or an HMM. Patient groups: trajectory methods, or clustering of per-patient summaries.
+2. **Do states persist over time?** If yes, a method that uses time (HMM) can exploit it.
+3. **How different are my patients' baselines?** Consider per-patient normalisation, and say
+   which question it answers.
+4. **How will I choose k, and how will I show the result is robust?** Pre-specify a range, and
+   report stability, a multiverse or sensitivity analysis, and ideally external validation.
+5. **Can I describe each cluster physiologically?** Report profiles (e.g. [radar plots and
+   heatmaps](profiles.qmd)) and cluster sizes.

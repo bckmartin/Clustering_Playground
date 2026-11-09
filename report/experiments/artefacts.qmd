@@ -1,0 +1,47 @@
+---
+title: "Artefacts"
+subtitle: "Spikes, flat lines and the value of cleaning"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from IPython.display import Markdown
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+Uncleaned artefacts quietly degrade clustering. Simple, transparent artefact removal recovers
+almost all of the lost accuracy.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("artefacts")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-artefacts
+#| fig-cap: "Without cleaning, accuracy falls steadily as artefacts become more frequent (average linkage almost immediately); with cleaning, most methods stay close to their artefact-free accuracy."
+sweep_figure(df, "synth.artefacts_per_day", "ari", x_title="Artefacts per signal per day",
+             y_title="ARI vs true states", facet="pipeline.remove_artefacts",
+             facet_titles={True: "Artefact removal ON", False: "Artefact removal OFF"}).show()
+```
+
+## What we learn
+
+* Artefacts create extreme windows. Average linkage reacts the most: outliers become
+  their own clusters and the real states get merged.
+* Ten-minute averaging dilutes short spikes, but flat lines (a disconnected transducer reading
+  0 mmHg for 20 minutes) survive averaging and pull windows into nonsense regions.
+* The detectors used here are deliberately simple (range check, Hampel filter, flat-line
+  detector; see [Preprocessing](../pipeline.qmd)). Slow ICP drift is not removed by any of them.

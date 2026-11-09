@@ -50,4 +50,5 @@ select = ["E", "F", "W", "I", "UP", "B", "NPY"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -m 'not report'"
+markers = ["report: executes every report page (slow)"]

@@ -1,0 +1,13 @@
+/*-- scss:defaults --*/
+$font-family-sans-serif: "Inter", "Helvetica Neue", Arial, sans-serif;
+$primary: #0072B2;
+$body-color: #1F1F1F;
+$link-color: #0072B2;
+$headings-font-weight: 650;
+
+/*-- scss:rules --*/
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+.figure-caption, figcaption { color: #55534E; font-size: 0.95rem; }
+.callout-note.synthetic { border-left-color: #E69F00; }
+.takeaway { font-size: 1.15rem; border-left: 4px solid #0072B2; padding-left: 0.8rem; margin: 1.2rem 0; }
+table { font-size: 0.92rem; }

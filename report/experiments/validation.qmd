@@ -1,0 +1,64 @@
+---
+title: "External validation"
+subtitle: "Do clusters hold up in a new cohort?"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+With enough patients, clusters found in one cohort transfer well to an independent cohort.
+With ten patients, some methods (notably the HMM) produce clusters that neither transfer
+nor replicate.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("validation")
+print(design_markdown(meta))
+```
+
+Two questions, both answerable in a real study **without** ground truth:
+
+* **Transfer**: label a new cohort with the model fitted on the derivation cohort (using the
+  derivation cohort's scaling). Here we can also score these labels against the truth.
+* **Replication**: refit the method on the new cohort, and compare its labels with the
+  transferred ones. High agreement means the clusters are a property of the population, not
+  of one sample.
+
+```{python}
+#| label: fig-transfer
+#| fig-cap: "Accuracy on an independent validation cohort is close to accuracy on the derivation cohort for most methods once the derivation cohort has 20 or more patients; the HMM fitted on 10 patients transfers poorly."
+sweep_figure(df, "synth.n_patients", "ari_validation", x_title="Patients in each cohort",
+             y_title="ARI on the validation cohort", log_x=True).show()
+```
+
+```{python}
+#| label: fig-replication
+#| fig-cap: "Replication (agreement between transferred and refitted labels) grows with sample size for k-means, the GMM, spectral clustering and the HMM, but stays around 0.7 for hierarchical clustering and the SOM even with 80 patients."
+sweep_figure(df, "synth.n_patients", "replication", x_title="Patients in each cohort",
+             y_title="Replication (ARI transfer vs refit)", log_x=True).show()
+```
+
+## What we learn
+
+* Only 1 of the 18 reviewed studies validated its clusters in a second cohort [@tas2025]. In
+  this simulation, validation is cheap to do and very informative.
+* Replication can be computed without any ground truth. It is one of the most useful checks
+  available to a real study.
+
+## References
+
+::: {#refs}
+:::

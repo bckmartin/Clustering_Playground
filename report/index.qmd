@@ -1,0 +1,100 @@
+---
+title: "Clustering Playground for Neurocritical Care Monitoring"
+subtitle: "How unsupervised clustering methods behave on synthetic, multimodal, ICU-like data with a known ground truth"
+toc: false
+---
+
+```{python}
+#| label: setup
+import pandas as pd
+from neuroclust.report import root_path, load_experiment
+metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_index("method")
+```
+
+![Simulate multimodal monitoring with known latent states, cluster it with the methods used in neurocritical care research, and profile what each cluster means.](assets/hero.png){fig-alt="Three panels: synthetic ICP, PbtO2 and PRx signals with coloured true states; the same hours labelled by k-means, GMM, HDBSCAN and HMM; and a radar plot of the four state profiles."}
+
+::: {.callout-warning}
+## Synthetic data only
+Every signal, patient and result on this site is **simulated**. The results describe how
+clustering methods behave under controlled conditions. They are **not clinical findings** and
+must not be used to guide patient care.
+:::
+
+## Why this exists
+
+Unsupervised clustering is increasingly used to find physiological states and patient phenotypes
+in neurocritical care. A recent systematic review of 18 studies [@tas2025] found:
+
+* methods chosen with little justification (hierarchical clustering in 10 studies, k-means in 6);
+* results that depend heavily on configuration choices;
+* validation in a second cohort in only **1 of 18** studies;
+* small samples (median **42** patients);
+* multimodal neuromonitoring combined in only **3** studies.
+
+In real data there is no ground truth, so it is hard to see how much these issues matter. This
+playground simulates ICU-like monitoring (ICP, MAP, CPP, PRx, PbtO₂, heart rate and an EEG
+feature) where the truth is known. That makes each method's mechanism, strengths and failure
+modes **visible**.
+
+## What we found
+
+```{python}
+#| output: asis
+het, _ = load_experiment("heterogeneity")
+mod, _ = load_experiment("modalities")
+mv, _ = load_experiment("multiverse")
+a_het = het[(het["synth.heterogeneity"] == 2.0) & (~het["pipeline.per_patient_scaling"])]["ari"].mean()
+a_het_pp = het[(het["synth.heterogeneity"] == 2.0) & (het["pipeline.per_patient_scaling"])]["ari"].mean()
+icp_only = mod[mod["pipeline.features"] == "['icp']"]["ari"].mean()
+all_mod = mod[mod["pipeline.features"].str.count(",") == 5]["ari"].mean()
+hmm_range = mv[mv.method == "hmm"]["ari"].agg(["min", "max"])
+print(f"""
+1. **Patient heterogeneity is the biggest threat.** When patient baselines differ twice as much
+   as in the reference cohort, mean ARI across methods drops to {a_het:.2f}. Scaling each patient
+   separately restores it to {a_het_pp:.2f}, at the price of discarding real differences in level.
+   [→ Heterogeneity](experiments/heterogeneity.qmd)
+2. **Multimodality matters.** Clustering on ICP alone gives a mean ARI of {icp_only:.2f};
+   adding MAP, PRx, PbtO₂, EEG and heart rate raises it to {all_mod:.2f}.
+   [→ Multimodality](experiments/modalities.qmd)
+3. **Configuration choices change the answer.** On one cohort, 32 defensible pipelines give the
+   HMM an ARI anywhere from {hmm_range['min']:.2f} to {hmm_range['max']:.2f}.
+   [→ Multiverse](experiments/multiverse.qmd)
+4. **Internal quality is not correctness.** HDBSCAN has the best silhouette
+   ({metrics.loc['hdbscan', 'silhouette']:.2f}) and the worst agreement with the truth
+   (ARI {metrics.loc['hdbscan', 'ari']:.2f}). The Hopkins statistic is close to 1 even for data
+   without clusters. [→ Evaluation](evaluation.qmd)
+5. **Every method always returns clusters.** Even when states are indistinguishable, each method
+   delivers *k* plausible-looking groups. [→ Separation](experiments/separation.qmd)
+6. **Time helps when states persist.** The HMM's detected episodes last about as long as the
+   true ones, while static methods fragment them. With trajectory methods, patient baselines,
+   not timing, are the main obstacle. [→ HMM](methods/hmm.qmd), [→ Trajectories](experiments/trajectories.qmd)
+""")
+```
+
+## How to read this site
+
+| Section | What you'll find |
+|---|---|
+| [Synthetic data](data.qmd) | How the simulated ICU works: states, trajectories, PRx, artefacts |
+| [Preprocessing](pipeline.qmd) | Cleaning, alignment, windowing, scaling, and why each choice matters |
+| Methods | One page per method: intuition, mechanism, strengths, weaknesses, when to use it |
+| [Evaluation](evaluation.qmd) | Extrinsic, intrinsic, stability, tendency and temporal metrics |
+| [Experiments](experiments/index.qmd) | One difficulty at a time, each answering one question |
+| [State profiles](profiles.qmd) | Spider plots of the multimodal fingerprint of every state and cluster |
+| [Cheat sheet](cheatsheet.qmd) | All methods side by side |
+
+## Reproduce everything
+
+```bash
+git clone https://github.com/example/unsupervised_clustering_techniques
+cd unsupervised_clustering_techniques
+uv sync --all-groups
+uv run pytest                        # tests
+uv run python experiments/run.py     # all experiments (cached in results/)
+quarto render report                 # this website
+```
+
+## References
+
+::: {#refs}
+:::

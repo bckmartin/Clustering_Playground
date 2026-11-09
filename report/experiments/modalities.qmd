@@ -1,0 +1,63 @@
+---
+title: "Multimodality"
+subtitle: "What each added signal buys"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from neuroclust import style
+from neuroclust.report import load_experiment, sweep_figure, design_markdown, method_table
+style.register_plotly_template()
+```
+
+::: {.callout-note appearance="simple"}
+Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+ICP alone cannot tell the four states apart. Each added modality, especially PRx and PbtO₂,
+raises accuracy substantially. Multimodal monitoring is where clustering earns its keep.
+:::
+
+```{python}
+#| output: asis
+df, meta = load_experiment("modalities")
+print(design_markdown(meta))
+```
+
+```{python}
+#| label: fig-modalities
+#| fig-cap: "Accuracy rises with every added modality: from about 0.3 with ICP alone to about 0.8 with all six signals; PRx and PbtO₂ give the largest jumps."
+label_map = {"['icp']": "ICP", "['icp', 'map']": "+ MAP", "['icp', 'map', 'prx']": "+ PRx",
+             "['icp', 'map', 'prx', 'pbto2']": "+ PbtO₂", "['icp', 'map', 'prx', 'pbto2', 'eeg_adr']": "+ EEG",
+             "['icp', 'map', 'prx', 'pbto2', 'hr', 'eeg_adr']": "+ heart rate"}
+df["features"] = df["pipeline.features"].map(label_map)
+order = list(label_map.values())
+fig = go.Figure()
+for m in [m for m in style.METHODS if m in set(df.method)]:
+    g = df[df.method == m].groupby("features")["ari"].agg(["mean", "std"]).reindex(order)
+    fig.add_trace(go.Scatter(x=order, y=g["mean"], error_y={"type": "data", "array": g["std"], "thickness": 1},
+                             mode="lines+markers", name=style.METHOD_LABELS[m],
+                             line={"color": style.METHOD_COLORS[m]},
+                             marker={"symbol": style.METHOD_SYMBOLS[m], "size": 8}))
+fig.update_layout(xaxis_title="Features used (cumulative)", yaxis_title="ARI vs true states",
+                  height=440, legend={"orientation": "h", "y": -0.3})
+fig.show()
+```
+
+## What we learn
+
+* With ICP alone, the ICP crisis state stands out, but the other three states have similar ICP
+  and are indistinguishable.
+* PRx separates impaired autoregulation, and PbtO₂ separates hypoxia. Each is a modality that
+  measures a *different* physiological process.
+* Only 3 of the 18 studies in the systematic review combined two or more neuromonitoring
+  signals [@tas2025]. In this simulation, that is where most of the gain lies.
+
+## References
+
+::: {#refs}
+:::

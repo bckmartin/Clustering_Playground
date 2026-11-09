@@ -1,0 +1,80 @@
+project:
+  type: website
+  output-dir: _site
+  resources:
+    - assets/
+
+execute:
+  freeze: auto        # re-run code only when a page changes
+  echo: false
+  warning: false
+
+website:
+  title: "Clustering Playground"
+  description: "How unsupervised clustering methods behave on synthetic multimodal neurocritical care monitoring data."
+  site-url: https://example.github.io/unsupervised_clustering_techniques/
+  repo-url: https://github.com/example/unsupervised_clustering_techniques
+  page-navigation: true
+  reader-mode: false
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+      - href: data.qmd
+        text: Synthetic data
+      - href: pipeline.qmd
+        text: Preprocessing
+      - text: Methods
+        menu:
+          - methods/kmeans.qmd
+          - methods/hierarchical.qmd
+          - methods/gmm.qmd
+          - methods/spectral.qmd
+          - methods/hdbscan.qmd
+          - methods/som.qmd
+          - methods/hmm.qmd
+          - methods/trajectory.qmd
+      - href: evaluation.qmd
+        text: Evaluation
+      - text: Experiments
+        menu:
+          - experiments/index.qmd
+          - experiments/separation.qmd
+          - experiments/sample_size.qmd
+          - experiments/heterogeneity.qmd
+          - experiments/noise.qmd
+          - experiments/artefacts.qmd
+          - experiments/missingness.qmd
+          - experiments/imbalance.qmd
+          - experiments/shape.qmd
+          - experiments/n_clusters.qmd
+          - experiments/window_length.qmd
+          - experiments/modalities.qmd
+          - experiments/multiverse.qmd
+          - experiments/validation.qmd
+          - experiments/trajectories.qmd
+      - href: profiles.qmd
+        text: State profiles
+      - href: cheatsheet.qmd
+        text: Cheat sheet
+    right:
+      - icon: github
+        href: https://github.com/example/unsupervised_clustering_techniques
+  page-footer:
+    left: "All data on this site are **synthetic**. Results describe method behaviour, not clinical findings."
+    right: "MIT licence"
+
+format:
+  html:
+    theme:
+      light: [cosmo, assets/theme.scss]
+      dark: [darkly, assets/theme-dark.scss]
+    toc: true
+    toc-depth: 2
+    fig-cap-location: bottom
+    code-fold: true
+    smooth-scroll: true
+    link-external-newwindow: true
+    include-in-header: assets/plotly-theme.html
+
+bibliography: references.bib

@@ -1,0 +1,195 @@
+---
+title: "Spectral clustering"
+subtitle: "Graph-based clustering: connect neighbouring windows, then cut the graph where it is thinnest"
+---
+
+```{python}
+#| label: setup
+import pandas as pd
+import matplotlib.pyplot as plt
+from IPython.display import Markdown
+from neuroclust import style, evaluation as ev
+from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.viz.radar import radar_plotly, radar_small_multiples
+from neuroclust.viz.mechanisms.spectral import spectral_steps
+style.use()
+cohort, data, labels = default_run()
+metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_index("method")
+KEY = "spectral"
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**. The results show how the method behaves under controlled
+conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+Spectral clustering does not look at distances to a centre. It asks which windows are
+**connected** through chains of close neighbours, and cuts the resulting graph where it has the
+fewest links. That lets it follow curved or stretched shapes, but it also means that anything
+which disconnects the graph, such as a patient with an unusual baseline, can become a cluster.
+:::
+
+## Intuition
+
+Draw a line between every window and its few nearest neighbours. Windows from the same state
+form densely connected regions of this graph; different states are joined by only a few links.
+Clustering then becomes a graph-cutting problem: split the graph into *k* parts while cutting
+as few links as possible. Solving that exactly is hard, but the eigenvectors of the graph's
+**Laplacian** matrix give a good approximation. In the space spanned by the first few
+eigenvectors, well-connected groups are pulled together and become easy to separate [@ng2002].
+
+## How it works
+
+```{python}
+#| label: fig-mechanism
+#| fig-cap: "Spectral clustering links each window to its nearest neighbours, re-describes every window by the first eigenvectors of the graph's Laplacian, and clusters in that new space, where connected groups are pulled apart (toy 2-D view of 500 synthetic windows; colours follow the true state each cluster overlaps most)."
+fig = spectral_steps()
+plt.show()
+```
+
+The recipe, following @vonluxburg2007:
+
+1. build a **k-nearest-neighbour graph** (here 15 neighbours on the full data, 10 in the toy
+   figure); two windows are linked if either is among the other's nearest neighbours;
+2. compute the **normalised graph Laplacian** and its eigenvectors with the smallest
+   eigenvalues. The number of near-zero eigenvalues hints at how many loosely connected parts
+   the graph has;
+3. represent every window by its entries in the first *k* eigenvectors (the **spectral
+   embedding**) and cluster these points with a simple method.
+
+The method sees only the graph, so the choice of neighbourhood size matters as much as the
+choice of *k*. Like hierarchical clustering it needs all windows at once; here it is fitted on
+at most 3,000 windows and the rest are labelled by their 5 nearest fitted neighbours.
+
+## On the synthetic cohort
+
+```{python}
+#| output: asis
+m = metrics.loc[KEY]
+window = [k for k in metrics.index if k in style.METHODS]
+print(f"On the default cohort ({len(data.X):,} ten-minute windows from {len(cohort)} patients), "
+      f"spectral clustering reaches **ARI {m.ari:.2f}** against the true states"
+      + (", the highest of all window methods in the playground," if metrics.loc[window, "ari"].idxmax() == KEY
+         else ",")
+      + f" with a patient-subsampling stability of **{m.stability:.2f}** "
+      f"(k-means: ARI {metrics.loc['kmeans', 'ari']:.2f}, stability "
+      f"{metrics.loc['kmeans', 'stability']:.2f}).")
+```
+
+```{python}
+#| label: fig-radar
+#| fig-cap: "Spectral cluster profiles (line = median, band = interquartile range), each matched to the most similar true state. Hover for values in physical units."
+from neuroclust.synth import STATE_KEYS
+matched = ev.match_labels(data.y, labels[KEY])
+colors = {i: style.STATE_COLORS[k] for i, k in enumerate(STATE_KEYS)}
+names = {i: f"Cluster → {style.STATE_SHORT[k]}" for i, k in enumerate(STATE_KEYS)}
+radar_plotly(data.profiles, matched, colors, names).show()
+```
+
+```{python}
+#| label: fig-heterogeneity
+#| fig-cap: "Without per-patient scaling, large between-patient offsets break spectral clustering more than any other method shown, down to chance level; per-patient scaling removes the offsets and largely preserves its accuracy (mean ± SD over 3 seeds)."
+df, _ = load_experiment("heterogeneity")
+sweep_figure(df, "synth.heterogeneity", "ari", x_title="Between-patient heterogeneity",
+             y_title="ARI vs true states", facet="pipeline.per_patient_scaling",
+             facet_titles={False: "Cohort-wide scaling", True: "Per-patient scaling"},
+             methods=["kmeans", "gmm", "spectral", "hmm"]).show()
+```
+
+```{python}
+#| output: asis
+import dataclasses
+import numpy as np
+from neuroclust.methods import make_method
+from neuroclust.pipeline import run_pipeline
+from neuroclust.synth import generate_cohort
+
+hi = df["synth.heterogeneity"].max()
+g = df.groupby(["pipeline.per_patient_scaling", "synth.heterogeneity", "method"])["ari"].mean()
+
+
+def patients_per_cluster(d) -> float:
+    """Median number of distinct patients contributing windows to a spectral cluster."""
+    lab = make_method(KEY, n_clusters=4, random_state=0).fit(d.X).labels_
+    return float(pd.DataFrame({"c": lab, "p": d.meta["patient"].to_numpy()})
+                 .groupby("c")["p"].nunique().median())
+
+
+def same_patient_share(d, n_neighbors: int = 15) -> float:
+    """Share of each window's nearest neighbours that come from the same patient."""
+    from sklearn.neighbors import NearestNeighbors
+    idx = NearestNeighbors(n_neighbors=n_neighbors + 1).fit(d.X).kneighbors(d.X)[1][:, 1:]
+    pid = d.meta["patient"].to_numpy()
+    return float((pid[idx] == pid[:, None]).mean())
+
+
+het = run_pipeline(generate_cohort(dataclasses.replace(cohort.config, heterogeneity=hi)),
+                   data.config)
+print(f"At heterogeneity {hi:g} with cohort-wide scaling, spectral clustering's ARI is "
+      f"{g.loc[(False, hi, 'spectral')]:.2f} (k-means: {g.loc[(False, hi, 'kmeans')]:.2f}); with "
+      f"per-patient scaling it is {g.loc[(True, hi, 'spectral')]:.2f}. The reason is the graph. "
+      "When patients differ a lot in baseline, a window's nearest neighbours increasingly come "
+      f"from *the same patient*: {same_patient_share(data):.0%} of the 15 nearest neighbours on "
+      f"the default cohort, {same_patient_share(het):.0%} in one cohort at heterogeneity {hi:g}. "
+      "The graph then falls apart into groups of patients. On the "
+      f"default cohort a spectral cluster contains windows from a median of "
+      f"{patients_per_cluster(data):.0f} of the {len(cohort)} patients; in one cohort at "
+      f"heterogeneity {hi:g}, from only {patients_per_cluster(het):.0f}. "
+      "The clusters then describe *who* the windows came from, not *which state* they were in.")
+```
+
+## Strengths
+
+* Can follow connected, non-convex shapes that defeat centroid-based methods.
+* Only needs a notion of similarity between windows, so it can work with any kernel or distance,
+  including ones designed for signals.
+* Stable and accurate on the default cohort, where states form well-connected regions.
+
+```{python}
+#| output: asis
+shape, _ = load_experiment("shape")
+top = shape["synth.shape"].max()
+shape_ari = shape[shape["synth.shape"] == top].groupby("method")["ari"].mean()
+print(f"The shape advantage needs gaps between the shapes. In this playground's "
+      f"[shape experiment](../experiments/shape.qmd) the curved states also overlap, and at the "
+      f"strongest curvature spectral clustering reaches ARI {shape_ari['spectral']:.2f}, against "
+      f"{shape_ari['kmeans']:.2f} for k-means and {shape_ari['gmm']:.2f} for the Gaussian mixture.")
+```
+
+## Weaknesses
+
+* Sensitive to how the graph is built (number of neighbours, kernel width); there is no
+  universally right choice.
+* Anything that disconnects the graph becomes a candidate cluster: patient baselines, recording
+  sites or devices. Normalising within patients can help, but changes what the clusters mean.
+* *k* must still be chosen; the eigenvalue gap is only a hint.
+* Memory and time grow quickly with the number of windows; fitting on a subsample is common.
+* No natural way to label new data without an extra step (here, nearest neighbours).
+* Ignores time order.
+
+## When to use it in neurocritical care
+
+Worth trying when the structure of interest is a connected but irregularly shaped region, or
+when a custom similarity measure between segments (for example between EEG epochs) is more
+meaningful than distance in feature space. Check first whether the neighbour graph simply
+reflects which patient each window came from, for example by counting patients per cluster.
+
+## In the reviewed literature
+
+Spectral clustering was used in **1 of 18** studies in @tas2025: @narula2021 applied it to EEG
+burst suppression.
+
+## Code
+
+```python
+from neuroclust.methods import make_method
+model = make_method("spectral", n_clusters=4, random_state=0, n_neighbors=15).fit(data.X)
+model.labels_          # cluster per window
+model.fit_index_       # windows used to build the graph (at most 3,000)
+```
+
+## References
+
+::: {#refs}
+:::

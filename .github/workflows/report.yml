@@ -1,0 +1,52 @@
+name: report
+
+# Builds the Quarto website from cached results (results/) and deploys it to GitHub Pages.
+# Experiments are NOT rerun in CI; run `uv run python experiments/run.py` locally and commit
+# the updated CSVs in results/experiments/.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+      - name: Install Python dependencies
+        run: uv sync --all-groups --python 3.12
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.6.40
+      - name: Render
+        env:
+          QUARTO_PYTHON: .venv/bin/python
+          OMP_NUM_THREADS: "2"
+        run: |
+          uv run python scripts/hero_figure.py
+          uv run quarto render report
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: report/_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

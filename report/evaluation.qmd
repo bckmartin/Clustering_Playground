@@ -1,0 +1,151 @@
+---
+title: "Evaluating clusters"
+subtitle: "Quality, stability and tendency, and why they disagree"
+---
+
+```{python}
+#| label: setup
+import glob
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from neuroclust import style, evaluation as ev
+from neuroclust.report import default_run, root_path, method_table
+style.register_plotly_template()
+cohort, data, labels = default_run()
+metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv"))
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**. Because the ground truth is known, we can check what
+the usual "no ground truth" metrics actually tell us.
+:::
+
+::: {.takeaway}
+In a real study only intrinsic metrics, stability and tendency are available. Here we can
+compare them with the truth, and they often point in different directions.
+:::
+
+The systematic review recommends reporting cluster **quality** (intrinsic and extrinsic),
+**stability** and **clustering tendency** [@tas2025]. The playground computes all of them
+(`neuroclust.evaluation`).
+
+| Family | Metric | Question it answers | Range |
+|---|---|---|---|
+| Extrinsic | Adjusted Rand index (ARI) [@hubert1985] | Do the clusters agree with the true states, beyond chance? | ~0 (chance) to 1 |
+| Extrinsic | Normalised mutual information (NMI) | How much does knowing the cluster tell us about the state? | 0 to 1 |
+| Extrinsic | Purity | Share of windows in a cluster whose state is that cluster's majority | 0 to 1 (inflated by many clusters) |
+| Intrinsic | Silhouette [@rousseeuw1987] | Are windows closer to their own cluster than to the next? | −1 to 1 |
+| Intrinsic | Calinski–Harabasz | Between- vs within-cluster dispersion | higher = better |
+| Intrinsic | Davies–Bouldin | Similarity of each cluster to its closest neighbour | lower = better |
+| Stability | Patient-subsampling ARI | Do we get the same clusters from 80% of the patients? | 0 to 1 |
+| Tendency | Hopkins statistic [@hopkins1954] | Is the data less uniform than random noise? | 0.5 (uniform) to 1 |
+| Temporal | Switch rate, dwell times | Do detected states persist like real ones? | — |
+
+## All metrics on the default cohort
+
+```{python}
+#| label: tbl-metrics
+#| tbl-cap: "Every metric for every method on the default cohort (40 patients, 10-minute windows). Note how HDBSCAN has the best silhouette and the worst ARI."
+method_table(metrics.sort_values("ari", ascending=False),
+             {"ari": "ARI", "nmi": "NMI", "purity": "Purity", "silhouette": "Silhouette",
+              "davies_bouldin": "Davies–Bouldin", "stability": "Stability",
+              "noise_frac": "Noise share", "switch_rate": "Switch rate"})
+```
+
+## Intrinsic metrics are not accuracy
+
+```{python}
+#| label: fig-intrinsic-vs-ari
+#| fig-cap: "Silhouette against ARI for every method in every experiment run: the correlation is loose, so a 'good' silhouette does not guarantee clusters that match the true states."
+frames = []
+for f in glob.glob(str(root_path("results", "experiments", "*.csv"))):
+    d = pd.read_csv(f)
+    if {"silhouette", "ari", "method"} <= set(d.columns):
+        frames.append(d[["experiment", "method", "silhouette", "ari"]])
+allruns = pd.concat(frames).dropna()
+fig = go.Figure()
+for m in style.METHODS:
+    sub = allruns[allruns.method == m]
+    fig.add_trace(go.Scatter(x=sub.silhouette, y=sub.ari, mode="markers",
+        name=style.METHOD_LABELS[m],
+        marker={"color": style.METHOD_COLORS[m], "symbol": style.METHOD_SYMBOLS[m], "size": 6,
+                "opacity": 0.6},
+        text=sub.experiment, hovertemplate="%{text}<br>silhouette %{x:.2f}, ARI %{y:.2f}"))
+r = np.corrcoef(allruns.silhouette, allruns.ari)[0, 1]
+fig.update_layout(xaxis_title="Silhouette (intrinsic)", yaxis_title="ARI vs true states (extrinsic)",
+                  height=480, title=f"{len(allruns):,} clustering runs, Pearson r = {r:.2f}",
+                  legend={"orientation": "h", "y": -0.2})
+fig.show()
+```
+
+HDBSCAN illustrates the trap. Its silhouette is computed only on the windows it does not call
+noise, and those are the easy, dense ones. A method can look excellent internally while
+ignoring most of the data.
+
+## Clustering tendency: the Hopkins statistic
+
+```{python}
+#| output: asis
+h = ev.hopkins(data.X)
+h0 = ev.hopkins_gaussian_null(data.X, n_sim=3)
+print(f"The default cohort has a Hopkins statistic of **{h:.3f}**. That sounds like strong "
+      f"clustering tendency. But a *single* Gaussian cloud with the same mean and covariance "
+      f"scores **{h0:.3f}**. In six dimensions, almost any non-uniform data score close to 1, "
+      f"so Hopkins only shows that the data are not uniform noise. It does not show that "
+      f"there are clusters. Compare against a single-Gaussian null, as here, or use "
+      f"model-based evidence (e.g. BIC of mixtures with different k).")
+```
+
+```{python}
+#| label: fig-hopkins
+#| fig-cap: "Hopkins stays near 1 even when states are nearly indistinguishable (separation 0.2, where k-means ARI is close to 0), so it cannot tell whether states can be separated."
+from neuroclust.report import load_experiment
+df, _ = load_experiment("separation")
+g = df.drop_duplicates(["synth.separation", "seed"]).groupby("synth.separation")["hopkins"].mean()
+a = df[df.method == "kmeans"].groupby("synth.separation")["ari"].mean()
+fig = go.Figure()
+fig.add_trace(go.Scatter(x=g.index, y=g.values, name="Hopkins statistic", mode="lines+markers",
+                         line={"color": style.INK["primary"]}))
+fig.add_trace(go.Scatter(x=a.index, y=a.values, name="k-means ARI vs truth", mode="lines+markers",
+                         line={"color": style.METHOD_COLORS["kmeans"], "dash": "dash"}))
+fig.update_layout(xaxis_title="State separation", yaxis_title="Value", yaxis_range=[0, 1.05],
+                  height=380, legend={"orientation": "h", "y": -0.25})
+fig.show()
+```
+
+## Stability
+
+Stability asks: *if we had recruited a slightly different set of patients, would we find the
+same clusters?* We refit each method on random 80% subsets of **patients**, not windows,
+because windows from one patient are strongly correlated. We then compare the labels each refit
+assigns to all windows. A method can be stable and wrong: it may reliably find the same
+wrong split. Stability is necessary, not sufficient.
+
+```{python}
+#| label: fig-stability
+#| fig-cap: "Stability and accuracy are related but not the same: hierarchical average linkage and the SOM are noticeably less stable than k-means at similar or lower accuracy."
+fig = go.Figure()
+for _, row in metrics.iterrows():
+    m = row["method"]
+    fig.add_trace(go.Scatter(x=[row.stability], y=[row.ari], mode="markers+text",
+        text=[style.METHOD_LABELS[m]], textposition="top center",
+        marker={"color": style.METHOD_COLORS[m], "symbol": style.METHOD_SYMBOLS[m], "size": 12},
+        showlegend=False, hovertemplate=f"{style.METHOD_LABELS[m]}<br>stability %{{x:.2f}}, ARI %{{y:.2f}}"))
+fig.update_layout(xaxis_title="Stability (mean pairwise ARI across patient subsamples)",
+                  yaxis_title="ARI vs true states", height=420, xaxis_range=[0, 1.05],
+                  yaxis_range=[-0.05, 1])
+fig.show()
+```
+
+## Temporal metrics
+
+For state-like clusters, persistence matters. The **switch rate** is the share of consecutive
+window pairs whose label changes. The true switch rate of the default cohort is
+`{python} f"{ev.switch_rate(data.y, data.lengths):.3f}"`. Static methods tend to switch more
+often than the truth, and the HMM slightly less often. See the [HMM page](methods/hmm.qmd).
+
+## References
+
+::: {#refs}
+:::

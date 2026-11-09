@@ -1,0 +1,127 @@
+---
+title: "k-means"
+subtitle: "Partitional clustering: k centroids, nearest-centroid assignment"
+---
+
+```{python}
+#| label: setup
+import pandas as pd
+import matplotlib.pyplot as plt
+from IPython.display import Markdown
+from neuroclust import style, evaluation as ev
+from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.viz.radar import radar_plotly, radar_small_multiples
+from neuroclust.viz.mechanisms import kmeans_steps
+style.use()
+cohort, data, labels = default_run()
+metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_index("method")
+KEY = "kmeans"
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**. The results show how the method behaves under controlled
+conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+k-means splits the data into *k* compact, roughly round groups of similar size. It is fast,
+simple and surprisingly hard to beat when clusters really are compact. But it always returns
+exactly *k* clusters, whether or not they exist.
+:::
+
+## Intuition
+
+Imagine placing *k* flags in the data and letting every 10-minute window walk to its nearest
+flag. Each flag then moves to the middle of the windows that chose it, and the process repeats
+until nothing moves. The flags (centroids) are the cluster "prototypes": a typical ICP, MAP,
+PRx, PbtO₂, heart rate and EEG value for that group.
+
+## How it works
+
+```{python}
+#| label: fig-mechanism
+#| fig-cap: "k-means alternates between assigning windows to the nearest centroid and moving centroids to the mean of their windows; it stops when assignments no longer change (toy 2-D view of 500 synthetic windows)."
+fig = kmeans_steps()
+plt.show()
+```
+
+Formally, k-means minimises the **within-cluster sum of squared distances**. That objective is
+the source of both its strengths and its blind spots:
+
+* squared Euclidean distance treats every direction equally, so **feature scaling decides
+  what "close" means** (see [Preprocessing](../pipeline.qmd));
+* the optimum favours **round clusters of similar spread**: elongated, curved or very unequal
+  clusters get cut in the wrong places;
+* the result depends on the starting centroids, so the algorithm is run several times
+  (`n_init = 10`) and the best solution is kept.
+
+## On the synthetic cohort
+
+```{python}
+#| output: asis
+m = metrics.loc[KEY]
+print(f"On the default cohort ({len(data.X):,} ten-minute windows from {len(cohort)} patients), "
+      f"k-means reaches **ARI {m.ari:.2f}** against the true states, a silhouette of "
+      f"{m.silhouette:.2f} and a patient-subsampling stability of **{m.stability:.2f}**"
+      + (", the most stable method in the playground." if metrics.stability.idxmax() == KEY
+         else "."))
+```
+
+```{python}
+#| label: fig-radar
+#| fig-cap: "k-means cluster profiles (line = median, band = interquartile range), each matched to the most similar true state. Hover for values in physical units."
+from neuroclust.synth import STATE_KEYS
+matched = ev.match_labels(data.y, labels[KEY])
+colors = {i: style.STATE_COLORS[k] for i, k in enumerate(STATE_KEYS)}
+names = {i: f"Cluster → {style.STATE_SHORT[k]}" for i, k in enumerate(STATE_KEYS)}
+radar_plotly(data.profiles, matched, colors, names).show()
+```
+
+```{python}
+#| label: fig-shape
+#| fig-cap: "All methods lose accuracy as states become elongated and curved. k-means degrades about as much as the Gaussian mixture and spectral clustering here, average linkage collapses, and the HMM holds up best because time order helps it through overlapping regions (mean ± SD over 3 seeds)."
+df, _ = load_experiment("shape")
+sweep_figure(df, "synth.shape", "ari", x_title="Within-state elongation / curvature",
+             y_title="ARI vs true states",
+             methods=["kmeans", "hierarchical_average", "gmm", "spectral", "hmm"]).show()
+```
+
+## Strengths
+
+* Fast and scales to millions of windows; easy to explain to clinicians.
+* Centroids are directly interpretable as "typical physiology" of a group.
+* Very stable across resamples of patients when clusters are compact.
+
+## Weaknesses
+
+* *k* must be chosen in advance; the algorithm will always find *k* groups, even in data
+  without structure (see [Number of clusters](../experiments/n_clusters.qmd)).
+* Assumes round clusters of similar size and spread, and is sensitive to scaling and outliers
+  (an uncleaned ICP spike drags a centroid).
+* Ignores time: consecutive windows of the same patient are treated as independent.
+
+## When to use it in neurocritical care
+
+A good **baseline** for cross-sectional phenotyping of aggregated monitoring data, e.g. hourly
+or daily summaries of ICP, CPP, PRx and PbtO₂, once artefacts are removed and features are
+scaled. Report its results next to a method that relaxes its assumptions (a Gaussian mixture or
+an HMM), and always check stability and sensitivity to *k*.
+
+## In the reviewed literature
+
+k-means was used in **6 of 18** studies in the systematic review by @tas2025, making it the
+second most common method after hierarchical clustering.
+
+## Code
+
+```python
+from neuroclust.methods import make_method
+model = make_method("kmeans", n_clusters=4, random_state=0).fit(data.X)
+model.labels_          # cluster per window
+model.centers_         # centroids in scaled feature space
+```
+
+## References
+
+::: {#refs}
+:::

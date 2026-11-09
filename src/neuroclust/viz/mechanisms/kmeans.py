@@ -19,12 +19,12 @@ def kmeans_steps(k: int = 4, seed: int = 3) -> plt.Figure:
     def assign(c: np.ndarray) -> np.ndarray:
         return ((X[:, None, :] - c[None]) ** 2).sum(axis=2).argmin(axis=1)
 
-    snapshots = [("1. Pick k random starting centroids", None, centers.copy())]
+    snapshots = [("1. Pick k random\nstarting centroids", None, centers.copy())]
     labels = assign(centers)
-    snapshots.append(("2. Assign each window to the nearest centroid", labels, centers.copy()))
+    snapshots.append(("2. Assign each window\nto the nearest centroid", labels, centers.copy()))
     new = np.array([X[labels == j].mean(axis=0) for j in range(k)])
     snapshots.append(
-        ("3. Move each centroid to the mean of its windows", labels, new.copy(), centers.copy())
+        ("3. Move each centroid to\nthe mean of its windows", labels, new.copy(), centers.copy())
     )
     centers = new
     for _ in range(50):
@@ -33,7 +33,7 @@ def kmeans_steps(k: int = 4, seed: int = 3) -> plt.Figure:
         if np.allclose(new, centers):
             break
         centers = new
-    snapshots.append(("4. Repeat 2-3 until nothing changes", labels, centers.copy()))
+    snapshots.append(("4. Repeat 2-3 until\nnothing changes", labels, centers.copy()))
 
     fig, axes = plt.subplots(1, 4, figsize=(12, 3.4), sharex=True, sharey=True)
     for ax, snap in zip(axes, snapshots, strict=True):

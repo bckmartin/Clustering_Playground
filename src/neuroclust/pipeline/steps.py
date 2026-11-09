@@ -14,9 +14,9 @@ import pandas as pd
 PLAUSIBLE_RANGE = {
     "icp": (-5.0, 70.0),
     "map": (35.0, 160.0),
-    "pbto2": (0.5, 70.0),
+    "pbto2": (0.0, 70.0),
     "hr": (30.0, 180.0),
-    "eeg_adr": (0.03, 2.5),
+    "eeg_adr": (0.0, 2.5),
 }
 
 
@@ -31,10 +31,12 @@ def range_mask(x: pd.Series, signal: str) -> np.ndarray:
 def hampel_mask(x: pd.Series, window: int, n_sigmas: float = 4.0) -> np.ndarray:
     """Hampel filter: flag samples far from the rolling median in robust-sigma units.
 
-    ``window`` is in samples (centred). The robust sigma is ``1.4826 * MAD``.
+    ``window`` is in samples (centred). The robust sigma is ``1.4826 * MAD``. At least half
+    of the window must be valid, otherwise the sample is not judged (too little context).
     """
-    med = x.rolling(window, center=True, min_periods=max(3, window // 4)).median()
-    mad = (x - med).abs().rolling(window, center=True, min_periods=max(3, window // 4)).median()
+    min_periods = max(5, window // 2)
+    med = x.rolling(window, center=True, min_periods=min_periods).median()
+    mad = (x - med).abs().rolling(window, center=True, min_periods=min_periods).median()
     sigma = 1.4826 * mad
     # A floor on sigma avoids flagging everything in very quiet segments.
     floor = 0.25 * np.nanmedian(sigma.to_numpy()) if np.isfinite(sigma).any() else 0.0
@@ -92,14 +94,21 @@ def compute_cpp(icp: pd.Series, map_: pd.Series) -> pd.Series:
 
 
 def compute_prx(
-    icp: pd.Series, map_: pd.Series, window: int = 30, min_periods: int = 20
+    icp: pd.Series, map_: pd.Series, window: int = 30, min_periods: int = 20, center: bool = True
 ) -> pd.Series:
     """Pressure reactivity index: moving Pearson correlation of MAP and ICP.
 
-    Follows the usual definition (Czosnyka et al., 1997): 10-second means of ICP and MAP,
-    correlated over a moving window of 30 values (5 minutes). Inputs must be on a 10-s grid.
+    PRx was introduced by Czosnyka et al. (1997). We use the common ICM+ convention:
+    10-second means of ICP and MAP correlated over a moving window of 30 values (5 minutes).
+    Inputs must be on a 10-s grid. A window with fewer than ``min_periods`` valid pairs
+    (20, i.e. 3.3 minutes) gives NaN.
+
+    ``center=True`` places each value in the middle of its 5-minute window. That is fine for
+    retrospective analysis and keeps PRx aligned with the other features; a bedside monitor
+    can only use a trailing window (``center=False``), which lags by about 2.5 minutes.
     """
-    return icp.rolling(window, min_periods=min_periods).corr(map_).clip(-1, 1).rename("prx")
+    r = icp.rolling(window, min_periods=min_periods, center=center).corr(map_)
+    return r.clip(-1, 1).rename("prx")
 
 
 # --- 4. gaps ------------------------------------------------------------------------------

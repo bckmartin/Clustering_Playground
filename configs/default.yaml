@@ -33,7 +33,8 @@ pipeline:
   window_min: 10
   stats: [mean]
   min_coverage: 0.5
-  features: [icp, map, cpp, prx, pbto2, hr, eeg_adr]
+  # CPP (= MAP - ICP) is excluded: exactly collinear with MAP and ICP (see docs/design_choices.md)
+  features: [icp, map, prx, pbto2, hr, eeg_adr]
   missing: drop
   scaling: standard
   per_patient_scaling: false

@@ -108,8 +108,10 @@ def couple_icp_map(
 
     ``MAP = level + w(t)`` and ``ICP = level + gain(t) * w(t) + e(t)``, where ``w`` and
     ``e`` are slow AR(1) processes (period ~ minutes). The correlation between ICP and MAP
-    over a 5-minute window, i.e. PRx, is then approximately
-    ``gain * sd_w / sqrt(gain**2 * sd_w**2 + sd_e**2)``.
+    over a 5-minute window, i.e. PRx, is then roughly
+    ``gain * sd_w / sqrt(gain**2 * sd_w**2 + sd_e**2)``. Measured PRx is closer to zero than
+    this formula suggests, because measurement noise and the slower physiological drifts
+    also enter the correlation, and a 5-minute correlation is itself very noisy.
     """
     n = len(icp_level)
     tau = wave_tau_s / period_s

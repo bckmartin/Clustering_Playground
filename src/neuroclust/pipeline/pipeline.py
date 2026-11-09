@@ -23,6 +23,7 @@ from ..synth import SIGNALS, Cohort, Patient
 from . import steps
 
 FEATURES = ("icp", "map", "cpp", "prx", "pbto2", "hr", "eeg_adr")
+DEFAULT_FEATURES = ("icp", "map", "prx", "pbto2", "hr", "eeg_adr")
 
 
 @dataclass
@@ -41,7 +42,10 @@ class PipelineConfig:
     window_min: int = 10
     stats: list[str] = field(default_factory=lambda: ["mean"])
     min_coverage: float = 0.5
-    features: list[str] = field(default_factory=lambda: list(FEATURES))
+    # CPP is left out by default: CPP = MAP - ICP is an exact linear combination, which
+    # double-weights pressure in distance-based methods and makes full covariance matrices
+    # singular (GMM, HMM). It is still computed and available for profiles.
+    features: list[str] = field(default_factory=lambda: list(DEFAULT_FEATURES))
     missing: str = "drop"  # "drop" windows with any NaN, or "median" impute
     scaling: str = "standard"  # "standard" | "robust" | "none"
     per_patient_scaling: bool = False
@@ -73,7 +77,8 @@ class WindowData:
         Column names of ``X``.
     meta
         DataFrame with ``patient``, ``t_start_s``, ``state`` (true majority state),
-        ``purity`` (share of the window in that state) and ``trajectory``.
+        ``purity`` (share of the window in that state), ``trajectory`` and ``segment``
+        (runs of consecutive windows; see :attr:`lengths`).
     minutes
         Per-patient minute-level DataFrames (after cleaning), for plotting.
     """
@@ -95,8 +100,12 @@ class WindowData:
 
     @property
     def lengths(self) -> list[int]:
-        """Number of consecutive windows per patient (for sequence models such as HMMs)."""
-        return self.meta.groupby("patient", sort=False).size().tolist()
+        """Lengths of runs of consecutive windows (for sequence models such as HMMs).
+
+        A run ends at a patient boundary *and* wherever windows were dropped for missing
+        data, so a sequence model never treats two windows hours apart as neighbours.
+        """
+        return self.meta.groupby("segment", sort=False).size().tolist()
 
 
 def clean_signal(x: pd.Series, signal: str, cfg: PipelineConfig) -> tuple[pd.Series, np.ndarray]:
@@ -110,7 +119,8 @@ def clean_signal(x: pd.Series, signal: str, cfg: PipelineConfig) -> tuple[pd.Ser
     if cfg.flatline:
         mask |= steps.flatline_mask(x, max(3, int(cfg.flatline_min_s / period)))
     if cfg.hampel:
-        window = max(5, int(cfg.hampel_window_s / period) | 1)
+        # At least 21 samples, so slow signals (PbtO2 at 1/min) get enough context.
+        window = max(21, int(cfg.hampel_window_s / period) | 1)
         mask |= steps.hampel_mask(x.where(~mask), window, cfg.hampel_sigmas)
     mask = steps.dilate(mask, int(round(cfg.artefact_margin_s / period)))
     return x.where(~mask), mask
@@ -129,8 +139,9 @@ def patient_minutes(patient: Patient, cfg: PipelineConfig) -> pd.DataFrame:
 
     cols = {s: steps.to_grid(clean[s], 60.0, duration) for s in SIGNALS}
     cols["cpp"] = steps.to_grid(cpp10, 60.0, duration)
-    # PRx is sampled once per minute: the last 5-minute correlation within that minute.
-    prx_min = prx10.groupby((prx10.index // 60.0) * 60.0).last()
+    # PRx is sampled once per minute: the centred 5-minute correlation at mid-minute.
+    mid = prx10[prx10.index % 60.0 == 30.0]
+    prx_min = pd.Series(mid.to_numpy(), index=mid.index - 30.0)
     cols["prx"] = prx_min.reindex(cols["icp"].index)
     df = pd.DataFrame(cols)[list(FEATURES)]
     df = steps.fill_gaps(df, cfg.fill_max_gap_min)
@@ -172,6 +183,11 @@ def run_pipeline(cohort: Cohort, cfg: PipelineConfig | None = None) -> WindowDat
         feats = feats.fillna(0.0)  # a feature missing for everyone
     else:
         raise ValueError(f"unknown missing strategy {cfg.missing!r}")
+
+    # Segment id: a new segment starts at each patient and after every dropped window.
+    step = cfg.window_min * 60.0
+    new_seg = (meta["patient"] != meta["patient"].shift()) | (meta["t_start_s"].diff() != step)
+    meta["segment"] = new_seg.cumsum() - 1
 
     X_raw = feats.to_numpy(dtype=float)
     groups = meta["patient"].to_numpy() if cfg.per_patient_scaling else None

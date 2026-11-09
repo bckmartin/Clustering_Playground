@@ -17,11 +17,11 @@ from __future__ import annotations
 
 import numpy as np
 
-# (amplitude low, amplitude high, duration low s, duration high s); amplitude is additive
+# (amplitude low, amplitude high, duration low s, duration high s); amplitude is additive.
 SPIKE_SPECS = {
     "icp": (15.0, 45.0, 20.0, 90.0),
     "map": (90.0, 180.0, 20.0, 60.0),
-    "hr": (-50.0, 80.0, 10.0, 60.0),
+    "hr": (30.0, 80.0, 10.0, 60.0),  # sign drawn separately: drop-outs and double-counting
     "eeg_adr": (0.5, 1.5, 30.0, 120.0),
     "pbto2": (8.0, 20.0, 60.0, 180.0),
 }
@@ -46,6 +46,8 @@ def inject_spikes(
         t0 = rng.uniform(times[0], times[-1])
         dur = rng.uniform(d_lo, d_hi)
         amp = rng.uniform(a_lo, a_hi)
+        if signal == "hr" and rng.random() < 0.4:
+            amp = -amp
         idx = (times >= t0) & (times < t0 + dur)
         if not idx.any():
             continue

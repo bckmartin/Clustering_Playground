@@ -60,10 +60,11 @@ STATE_COLORS = {
 }
 
 TRAJECTORIES = ("improving", "stable", "deteriorating")
+# Trajectories use hues that no state uses, so a colour never means two things on one page.
 TRAJECTORY_COLORS = {
     "improving": OKABE_ITO["green"],
-    "stable": OKABE_ITO["sky"],
-    "deteriorating": OKABE_ITO["vermillion"],
+    "stable": "#8C8C8C",
+    "deteriorating": OKABE_ITO["black"],
 }
 
 # Window-level methods share one fixed order; marker shapes give a second encoding.
@@ -87,7 +88,7 @@ METHOD_LABELS = {
     "som": "Self-organising map",
     "hmm": "Hidden Markov model",
     "trajectory_kmeans": "Trajectory k-means (DTW)",
-    "trajectory_features": "Trajectory features + k-means",
+    "gbtm": "Trajectory mixture (GBTM-like)",
 }
 METHOD_COLORS = {
     "kmeans": OKABE_ITO["blue"],
@@ -98,8 +99,8 @@ METHOD_COLORS = {
     "hdbscan": OKABE_ITO["sky"],
     "som": "#7A6A00",  # darkened yellow: the pure yellow is unreadable on white
     "hmm": OKABE_ITO["black"],
-    "trajectory_kmeans": OKABE_ITO["green"],
-    "trajectory_features": OKABE_ITO["blue"],
+    "trajectory_kmeans": OKABE_ITO["purple"],
+    "gbtm": OKABE_ITO["blue"],
 }
 METHOD_MARKERS = {
     "kmeans": "o",
@@ -111,7 +112,7 @@ METHOD_MARKERS = {
     "som": "X",
     "hmm": "*",
     "trajectory_kmeans": "o",
-    "trajectory_features": "s",
+    "gbtm": "s",
 }
 # Plotly marker symbols matching METHOD_MARKERS.
 METHOD_SYMBOLS = {
@@ -124,7 +125,7 @@ METHOD_SYMBOLS = {
     "som": "x",
     "hmm": "star",
     "trajectory_kmeans": "circle",
-    "trajectory_features": "square",
+    "gbtm": "square",
 }
 NOISE_COLOR = "#B5B3AC"  # HDBSCAN "noise" label (-1)
 
@@ -236,9 +237,24 @@ def use(dark: bool = False) -> None:
     )
 
 
-def caption(fig: plt.Figure, text: str, y: float = -0.02) -> None:
-    """Add a one-sentence takeaway under a figure (the project's caption convention)."""
-    fig.text(0.01, y, text, ha="left", va="top", fontsize=9.5, color=INK["secondary"], wrap=True)
+def caption(fig: plt.Figure, text: str, y: float = -0.02, dark: bool = False) -> None:
+    """Add the one-sentence takeaway under a figure, plus a small synthetic-data note.
+
+    Every figure in the project carries the note, so an image copied out of context still
+    says that it shows simulated data.
+    """
+    ink = INK_DARK if dark else INK
+    fig.text(0.01, y, text, ha="left", va="top", fontsize=9.5, color=ink["secondary"], wrap=True)
+    fig.text(
+        0.99,
+        y - 0.035,
+        "Synthetic data \u00b7 not clinical findings",
+        ha="right",
+        va="top",
+        fontsize=7.5,
+        color=ink["muted"],
+        style="italic",
+    )
 
 
 # --- plotly ------------------------------------------------------------------------

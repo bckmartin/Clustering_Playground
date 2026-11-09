@@ -80,10 +80,15 @@ def test_clean_signal_finds_injected_artefacts(small_cohort):
 def test_run_pipeline_outputs(small_windows):
     d = small_windows
     assert d.X.shape == d.X_raw.shape and d.X.shape[0] == len(d.meta)
-    assert d.feature_names == ["icp", "map", "cpp", "prx", "pbto2", "hr", "eeg_adr"]
+    assert d.feature_names == ["icp", "map", "prx", "pbto2", "hr", "eeg_adr"]
     assert np.isfinite(d.X).all()
     np.testing.assert_allclose(d.X.mean(axis=0), 0, atol=1e-8)
     assert sum(d.lengths) == len(d.X)
+    # within a segment, windows are exactly one window apart
+    step = d.config.window_min * 60
+    for _, seg in d.meta.groupby("segment"):
+        assert (seg["t_start_s"].diff().dropna() == step).all()
+        assert seg["patient"].nunique() == 1
 
 
 def test_pipeline_switches(small_cohort):
@@ -91,10 +96,51 @@ def test_pipeline_switches(small_cohort):
         small_cohort,
         PipelineConfig(window_min=60, stats=["mean", "std"], scaling="none", missing="median"),
     )
-    assert "icp_std" in d.feature_names and len(d.feature_names) == 14
+    assert "icp_std" in d.feature_names and len(d.feature_names) == 12
     assert len(d.X) == 6 * 8
 
 
 def test_patient_trajectories(small_windows):
     T, pids = patient_trajectories(small_windows, "icp", 60)
     assert T.shape == (6, 8) and np.isfinite(T).all() and len(pids) == 6
+
+
+def test_artefact_detection_precision_is_similar_across_states():
+    from neuroclust.synth import SIGNALS, SynthConfig, generate_cohort
+
+    c = generate_cohort(SynthConfig(n_patients=8, duration_h=12, seed=5))
+    cfg = PipelineConfig()
+    for sig in SIGNALS:
+        fp, n = np.zeros(4), np.zeros(4)
+        for p in c.patients:
+            _, m = clean_signal(p.signals[sig], sig, cfg)
+            ok = p.signals[sig].notna().to_numpy() & ~p.artefact_masks[sig]
+            minute = np.minimum(
+                (p.signals[sig].index.to_numpy() // 60).astype(int), len(p.states) - 1
+            )
+            st = p.states[minute]
+            for k in range(4):
+                fp[k] += (m & ok & (st == k)).sum()
+                n[k] += (ok & (st == k)).sum()
+        rate = fp / np.maximum(n, 1)
+        assert rate.max() < 0.04, (sig, rate)
+
+
+def test_window_truth_aligns_with_windows_for_ragged_duration():
+    from neuroclust.synth import SynthConfig, generate_cohort
+
+    c = generate_cohort(SynthConfig(n_patients=2, duration_h=1.25, seed=2))  # 75 min
+    d = run_pipeline(c, PipelineConfig(window_min=10, missing="median"))
+    assert len(d.meta) == 2 * 8  # 7 full windows + 1 partial per patient
+    p = c.patients[0]
+    first = d.meta[d.meta.patient == p.pid]
+    assert first["state"].iloc[0] == np.bincount(p.states[:10]).argmax()
+
+
+def test_patient_trajectories_with_missing_modality():
+    from neuroclust.synth import SynthConfig, generate_cohort
+
+    c = generate_cohort(SynthConfig(n_patients=3, duration_h=4, missing_modality_prob=1.0))
+    d = run_pipeline(c, PipelineConfig(missing="median"))
+    T, _ = patient_trajectories(d, "icp", 60)
+    assert np.isfinite(T).all()

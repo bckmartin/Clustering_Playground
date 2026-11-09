@@ -32,8 +32,27 @@ def test_shapes_and_sampling_rates(small_cohort):
 
 
 def test_trajectory_proportions():
-    c = generate_cohort(SynthConfig(n_patients=9, duration_h=1))
-    assert np.bincount(c.trajectory_labels()).tolist() == [3, 3, 3]
+    c = generate_cohort(SynthConfig(n_patients=24, duration_h=1))
+    assert np.bincount(c.trajectory_labels()).tolist() == [8, 8, 8]
+
+
+def test_cohorts_are_nested():
+    small = generate_cohort(SynthConfig(n_patients=20, duration_h=2))
+    large = generate_cohort(SynthConfig(n_patients=40, duration_h=2))
+    for a, b in zip(small.patients, large.patients[:20], strict=True):
+        assert a.trajectory == b.trajectory
+        np.testing.assert_array_equal(a.states, b.states)
+        np.testing.assert_array_equal(a.signals["icp"].values, b.signals["icp"].values)
+
+
+@pytest.mark.parametrize("imbalance", [0.0, 1.0])
+def test_imbalance_controls_occupancy(imbalance):
+    cfg = SynthConfig(
+        n_patients=40, duration_h=24, imbalance=imbalance, artefacts_per_day=0, missing_fraction=0
+    )
+    occ = generate_cohort(cfg).state_occupancy().to_numpy()
+    target = np.exp(-imbalance * np.arange(N_STATES))
+    np.testing.assert_allclose(occ, target / target.sum(), atol=0.06)
 
 
 def test_separation_zero_makes_states_identical():
@@ -50,11 +69,17 @@ def test_markov_dwell_time_matches_config():
     assert len(states) / n_runs == pytest.approx(40, rel=0.1)
 
 
-def test_imbalance_makes_stable_dominant():
+def test_entry_weights_order():
     b = np.full(10, 0.5)
     w = entry_weights(b, imbalance=1.0, n_states=N_STATES)
     assert np.all(np.diff(w[0]) < 0)
-    np.testing.assert_allclose(entry_weights(b, 0.0, N_STATES)[0], 0.25)
+    np.testing.assert_allclose(entry_weights(b, 0.0, N_STATES)[0], 0.25, atol=1e-6)
+
+
+def test_missing_modality():
+    c = generate_cohort(SynthConfig(n_patients=6, duration_h=2, missing_modality_prob=1.0))
+    for p in c.patients:
+        assert p.signals["pbto2"].isna().all() or p.signals["eeg_adr"].isna().all()
 
 
 def test_burden_direction():

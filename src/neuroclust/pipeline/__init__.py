@@ -2,6 +2,7 @@
 
 from . import steps
 from .pipeline import (
+    DEFAULT_FEATURES,
     FEATURES,
     PipelineConfig,
     WindowData,
@@ -12,6 +13,7 @@ from .pipeline import (
 )
 
 __all__ = [
+    "DEFAULT_FEATURES",
     "FEATURES",
     "PipelineConfig",
     "WindowData",

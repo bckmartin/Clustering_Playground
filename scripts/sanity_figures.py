@@ -15,9 +15,15 @@ from neuroclust import style
 from neuroclust.pipeline import PipelineConfig, clean_signal, patient_trajectories, run_pipeline
 from neuroclust.synth import STATE_KEYS, SynthConfig, generate_cohort
 from neuroclust.viz.cohort import plot_feature_pairs, plot_occupancy, plot_trajectories
-from neuroclust.viz.patients import plot_patient, shade_states
+from neuroclust.viz.patients import plot_patient
 
 OUT = Path("figures/sanity")
+
+
+def _runs(t: np.ndarray, mask: np.ndarray) -> list[tuple[float, float]]:
+    """Start and end times of consecutive True runs in ``mask``."""
+    edges = np.flatnonzero(np.diff(np.r_[0, mask.astype(int), 0]))
+    return [(t[a], t[min(b, len(t) - 1)]) for a, b in zip(edges[::2], edges[1::2], strict=True)]
 
 
 def save(fig: plt.Figure, name: str, takeaway: str) -> None:
@@ -46,38 +52,52 @@ def main() -> None:
         "impaired autoregulation pushes PRx above 0.3, hypoxia drops PbtO₂.",
     )
 
-    # 2. Raw vs cleaned ICP and MAP (zoom on a window with artefacts).
+    # 2. Raw vs cleaned ICP and MAP, zoomed on an injected ICP spike.
+    # Show injected artefacts and detections separately, so false positives stay visible.
     s_icp = p.signals["icp"]
-    m = p.artefact_masks["icp"]
-    t_art = s_icp.index[m][0] / 3600 if m.any() else 2.0
+    spike_t = s_icp.index[p.artefact_masks["icp"]] / 3600
+    t_art = float(spike_t[len(spike_t) // 2]) if len(spike_t) else 2.0
     lo, hi = max(0, t_art - 1.5), t_art + 1.5
-    fig, axes = plt.subplots(2, 1, figsize=(10, 4.4), sharex=True)
+    fig, axes = plt.subplots(2, 1, figsize=(10, 4.6), sharex=True)
     for ax, sig in zip(axes, ["icp", "map"], strict=True):
         raw = p.signals[sig]
-        clean, mask = clean_signal(raw, sig, pipe)
-        t = raw.index / 3600
+        clean, removed = clean_signal(raw, sig, pipe)
+        truth = p.artefact_masks[sig]
+        t = raw.index.to_numpy() / 3600
         sel = (t >= lo) & (t <= hi)
-        shade_states(ax, p.states, alpha=0.12)
-        ax.plot(
-            t[sel],
-            raw.values[sel],
-            color=style.OKABE_ITO["vermillion"],
-            lw=0.8,
-            label="raw (removed samples)",
-        )
-        ax.plot(t[sel], clean.values[sel], color=style.INK["primary"], lw=0.8, label="cleaned")
+        for a, b in _runs(t, truth & sel):
+            ax.axvspan(a, b, color=style.OKABE_ITO["vermillion"], alpha=0.15, lw=0)
+        ax.plot(t[sel], raw.values[sel], color=style.INK["muted"], lw=0.7)
+        ax.plot(t[sel], clean.values[sel], color=style.INK["primary"], lw=0.8)
+        fp = removed & ~truth & sel
+        ax.scatter(t[fp], raw.values[fp], s=10, color=style.OKABE_ITO["blue"], zorder=3, lw=0)
         ax.set_ylabel(style.label(sig))
         ax.grid(axis="x", visible=False)
-    axes[0].legend(loc="upper right", ncol=2)
-    axes[0].set_title(f"Artefact removal, patient {p.pid}")
+    handles = [
+        Patch(color=style.OKABE_ITO["vermillion"], alpha=0.3, label="injected artefact"),
+        plt.Line2D([], [], color=style.INK["muted"], label="raw (removed parts)"),
+        plt.Line2D([], [], color=style.INK["primary"], label="kept after cleaning"),
+        plt.Line2D(
+            [],
+            [],
+            color=style.OKABE_ITO["blue"],
+            marker="o",
+            ls="",
+            label="removed but clean (false positive)",
+        ),
+    ]
+    axes[0].legend(
+        handles=handles, loc="lower left", bbox_to_anchor=(0, 1.02), ncol=4, fontsize=8.5
+    )
+    axes[0].set_title(f"Artefact removal, patient {p.pid}", pad=24)
     axes[1].set_xlabel("Time since monitoring start (h)")
     axes[1].set_xlim(lo, hi)
     fig.tight_layout()
     save(
         fig,
         "02_artefact_removal",
-        "Spikes and flat lines are removed by a range check, a Hampel filter and a flat-line "
-        "detector; slow ICP drift is invisible to all three and stays in the data.",
+        "Spikes and frozen segments are removed, at the cost of a few clean samples next to "
+        "them (the 30-s safety margin); slow ICP drift is invisible to all detectors and stays.",
     )
 
     # 3. Patient trajectories and state occupancy.
@@ -106,7 +126,7 @@ def main() -> None:
         data.X_raw,
         data.feature_names,
         data.y,
-        [("icp", "pbto2"), ("cpp", "prx"), ("hr", "eeg_adr")],
+        [("icp", "pbto2"), ("map", "prx"), ("hr", "eeg_adr")],
         axes=axes,
     )
     axes[-1].legend(markerscale=3, loc="upper left", bbox_to_anchor=(1.0, 1.0))
@@ -134,13 +154,13 @@ def main() -> None:
         ("Heavy noise", {"noise": 4.0}),
     ]
     fig, axes = plt.subplots(2, 3, figsize=(11, 6.6), sharex=True, sharey=True)
+    axes[0, 0].set_xlim(-8, 60)
+    axes[0, 0].set_ylim(-1, 55)
     for ax, (title, change) in zip(axes.ravel(), knobs, strict=True):
         c = generate_cohort(synth.replace(n_patients=20, **change))
         d = run_pipeline(c, pipe)
         plot_feature_pairs(d.X_raw, d.feature_names, d.y, [("icp", "pbto2")], axes=ax)
         ax.set_title(title, fontsize=10)
-        ax.set_xlim(-2, 45)
-        ax.set_ylim(0, 42)
         ax.label_outer()
     handles = [Patch(color=style.STATE_COLORS[k], label=style.STATE_SHORT[k]) for k in STATE_KEYS]
     fig.legend(handles=handles, ncol=4, loc="lower center", bbox_to_anchor=(0.5, 0.0))

@@ -9,9 +9,9 @@ Example::
     p.states                  # true state per minute (int, see STATE_KEYS)
     p.trajectory              # "improving" | "stable" | "deteriorating"
 
-Each patient gets its own random stream derived from ``(seed, patient index)``, so a
-cohort of 40 patients contains the same first 20 patients as a cohort of 20. This makes
-sample-size experiments nested and fair.
+Each patient gets its own random stream derived from ``(seed, patient index)`` and its
+trajectory from a fixed block assignment, so a cohort of 40 patients contains exactly the
+same first 20 patients as a cohort of 20. This makes sample-size experiments nested and fair.
 """
 
 from __future__ import annotations
@@ -24,7 +24,13 @@ import pandas as pd
 
 from ..config import from_dict, load_yaml
 from . import artefacts as art
-from .markov import TRAJECTORY_KEYS, burden_curve, entry_weights, simulate_states
+from .markov import (
+    TRAJECTORY_KEYS,
+    burden_curve,
+    entry_weights,
+    imbalance_split,
+    simulate_states,
+)
 from .signals import (
     MEASUREMENT_SD,
     PATIENT_OFFSET_SD,
@@ -50,7 +56,10 @@ class SynthConfig:
     shape
         Strength of within-state elongation/curvature (0 = roughly spherical clusters).
     imbalance
-        0 = equal state occupancy; larger = stable state dominates, hypoxia becomes rare.
+        0 = equal long-run state occupancy. Larger values make occupancy decay as
+        ``exp(-imbalance * k)`` over the states in canonical order: stable most common,
+        hypoxia rarest (1.0 targets about 64 / 24 / 9 / 3 %). It changes both how often
+        and how long states occur; see :func:`~neuroclust.synth.markov.imbalance_split`.
     heterogeneity
         Scale of between-patient baseline offsets (0 = all patients share one baseline).
     noise
@@ -168,15 +177,25 @@ class Cohort:
         return pd.Series(counts / counts.sum(), index=STATE_KEYS)
 
 
-def _assign_trajectories(cfg: SynthConfig, rng: np.random.Generator) -> list[str]:
-    """Assign trajectories in exact proportions (then shuffle) to avoid tiny-sample flukes."""
+def _assign_trajectories(cfg: SynthConfig) -> list[str]:
+    """Assign trajectories in shuffled blocks so that cohorts are nested and balanced.
+
+    Patients are taken in consecutive blocks of 12. Each block holds the trajectories in
+    the proportions of ``trajectory_mix`` (rounded) and is shuffled with its own seed.
+    Because block ``j`` never depends on ``n_patients``, patient ``i`` has the same
+    trajectory in a cohort of 20 as in a cohort of 200.
+    """
+    block = 12
     mix = np.asarray(cfg.trajectory_mix, dtype=float)
-    counts = np.floor(mix / mix.sum() * cfg.n_patients).astype(int)
-    for i in np.argsort(-mix)[: cfg.n_patients - counts.sum()]:
+    counts = np.floor(mix / mix.sum() * block).astype(int)
+    for i in np.argsort(-(mix / mix.sum() * block - counts))[: block - counts.sum()]:
         counts[i] += 1
-    labels = np.repeat(np.array(TRAJECTORY_KEYS), counts)
-    rng.shuffle(labels)
-    return list(labels)
+    template = np.repeat(np.array(TRAJECTORY_KEYS), counts)
+    labels: list[str] = []
+    for j in range(int(np.ceil(cfg.n_patients / block))):
+        rng = np.random.default_rng([cfg.seed, 10_000_000, j])
+        labels.extend(rng.permutation(template).tolist())
+    return labels[: cfg.n_patients]
 
 
 def generate_patient(cfg: SynthConfig, index: int, trajectory: str) -> Patient:
@@ -189,6 +208,7 @@ def generate_patient(cfg: SynthConfig, index: int, trajectory: str) -> Patient:
     burden = burden_curve(trajectory, n_min, rng, cfg.trajectory_strength)
     weights = entry_weights(burden, cfg.imbalance, N_STATES)
     dwell = np.broadcast_to(np.asarray(cfg.mean_dwell_min, dtype=float), (N_STATES,))
+    dwell = dwell * imbalance_split(cfg.imbalance, N_STATES)[1]
     states = simulate_states(weights, dwell, rng)
 
     # 2. Noise-free minute-level physiology.
@@ -252,7 +272,6 @@ def generate_patient(cfg: SynthConfig, index: int, trajectory: str) -> Patient:
 def generate_cohort(cfg: SynthConfig | None = None) -> Cohort:
     """Generate a full cohort from a config (defaults if ``None``)."""
     cfg = cfg or SynthConfig()
-    rng = np.random.default_rng([cfg.seed, 10_000_000])
-    trajectories = _assign_trajectories(cfg, rng)
+    trajectories = _assign_trajectories(cfg)
     patients = [generate_patient(cfg, i, trajectories[i]) for i in range(cfg.n_patients)]
     return Cohort(cfg, patients)

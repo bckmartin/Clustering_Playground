@@ -48,9 +48,25 @@ def plot_patient(
         Optional ``(start, end)`` window in hours to zoom in.
     """
     rows = list(signals) + (["prx"] if prx is not None else [])
-    fig, axes = plt.subplots(len(rows), 1, figsize=(10, 1.45 * len(rows) + 0.9), sharex=True)
+    fig, axes = plt.subplots(
+        len(rows) + 1,
+        1,
+        figsize=(10, 1.45 * len(rows) + 1.2),
+        sharex=True,
+        gridspec_kw={"height_ratios": [0.28] + [1] * len(rows)},
+    )
+    # Top ribbon: the true state in full colour (the background shading is only a guide).
+    ribbon, axes = axes[0], axes[1:]
+    for a, b, k in _state_runs(patient.states):
+        ribbon.axvspan(a / 60, b / 60, color=style.STATE_COLORS[STATE_KEYS[k]], lw=0)
+    ribbon.set_yticks([])
+    ribbon.set_ylabel("True state", rotation=0, ha="right", va="center", labelpad=8)
+    ribbon.grid(False)
+    for side in ("left", "bottom"):
+        ribbon.spines[side].set_visible(False)
+    ribbon.tick_params(axis="x", length=0)
     for ax, key in zip(axes, rows, strict=True):
-        shade_states(ax, patient.states)
+        shade_states(ax, patient.states, alpha=0.13)
         if key == "prx":
             t = np.arange(len(prx)) / 60.0
             ax.plot(t, prx, color=style.INK["primary"], lw=0.8)
@@ -82,11 +98,8 @@ def plot_patient(
         axes[-1].set_xlim(*hours)
     else:
         axes[-1].set_xlim(0, patient.n_minutes / 60.0)
-    handles = [
-        Patch(color=style.STATE_COLORS[k], alpha=0.45, label=style.STATE_SHORT[k])
-        for k in STATE_KEYS
-    ]
-    axes[0].legend(
+    handles = [Patch(color=style.STATE_COLORS[k], label=style.STATE_SHORT[k]) for k in STATE_KEYS]
+    ribbon.legend(
         handles=handles,
         ncol=4,
         loc="lower left",
@@ -95,7 +108,7 @@ def plot_patient(
         handlelength=1.2,
         columnspacing=1.2,
     )
-    axes[0].set_title(f"Synthetic patient {patient.pid} · trajectory: {patient.trajectory}", pad=28)
-    fig.align_ylabels(axes)
+    ribbon.set_title(f"Synthetic patient {patient.pid} · trajectory: {patient.trajectory}", pad=28)
+    fig.align_ylabels([ribbon, *axes])
     fig.tight_layout(h_pad=0.4)
     return fig

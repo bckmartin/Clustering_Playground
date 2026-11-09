@@ -1,0 +1,281 @@
+---
+title: "Trajectory clustering"
+subtitle: "Grouping patients by the course of a signal over days: a GBTM-like mixture and DTW k-means"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from neuroclust import style, evaluation as ev
+from neuroclust.methods import make_method
+from neuroclust.pipeline import PipelineConfig, patient_trajectories, run_pipeline
+from neuroclust.report import root_path
+from neuroclust.synth import TRAJECTORY_KEYS, SynthConfig, generate_cohort
+from neuroclust.viz.mechanisms.trajectory import (
+    bic_curve, dtw_vs_euclidean, gbtm_em, trajectory_fits)
+style.use()
+
+# The trajectory cohort: 60 patients, 72 h each, hourly mean ICP per patient.
+CONFIG = root_path("configs", "trajectory.yaml")
+tcohort = generate_cohort(SynthConfig.from_yaml(CONFIG))
+tdata = run_pipeline(tcohort, PipelineConfig.from_yaml(CONFIG))
+T, pids = patient_trajectories(tdata, "icp", 60)
+truth = tcohort.trajectory_labels()
+hours = np.arange(T.shape[1]) + 0.5
+
+VARIANTS = {  # name: (method key, centre each patient's curve on its own mean?)
+    "GBTM-like mixture, raw ICP": ("gbtm", False),
+    "DTW k-means, raw ICP": ("trajectory_kmeans", False),
+    "GBTM-like mixture, patient mean removed": ("gbtm", True),
+    "DTW k-means, patient mean removed": ("trajectory_kmeans", True),
+}
+fits = {name: make_method(key, n_clusters=3, random_state=0, center=c).fit(T)
+        for name, (key, c) in VARIANTS.items()}  # DTW takes ~10 s; the mixture < 1 s
+ari = {name: ev.ari(truth, m.labels_) for name, m in fits.items()}
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**. The results show how the method behaves under controlled
+conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+Trajectory methods cluster *patients*, not windows: each patient is one curve over time.
+A group-based trajectory model (GBTM) says "each group follows its own smooth curve";
+dynamic time warping (DTW) says "curves are similar if they have the same shape, even at
+different times". On our cohort neither timing nor curve shape is the main obstacle: different
+patient baselines are, and a mixture that removes each patient's mean level does best.
+:::
+
+## Intuition
+
+Instead of asking "which state is this patient in right now?", trajectory methods ask "how does
+this patient's ICP evolve over the first days?". A typical answer has a few groups: patients
+whose ICP falls, stays flat or rises. Each patient's whole recording becomes one data point, so
+these methods need *many patients* and answer a different, patient-level question than the
+window methods on the other pages.
+
+## How it works
+
+This page covers two methods that are often grouped together but make very different
+assumptions.
+
+### A GBTM-like mixture of trajectories
+
+```{python}
+#| label: fig-gbtm-em
+#| fig-cap: "From a random start, EM separates three group curves within a few iterations; at convergence each patient has a probability of belonging to each group, and patients between two curves get split probabilities (toy data: 45 patients, three quadratic groups)."
+fig = gbtm_em()
+plt.show()
+```
+
+Group-based trajectory modelling [@nagin2005] assumes the cohort is a **mixture of groups**.
+Each group has a mean curve, here a quadratic polynomial in time, and patients in a group
+scatter around it with random noise. The model is fitted with the EM algorithm, which
+alternates two steps:
+
+* **E-step**: for every patient, compute the posterior probability of each group, given how
+  well its curve fits each group curve and how large each group is;
+* **M-step**: refit each group's polynomial to the patients, weighted by those probabilities.
+
+The posterior probabilities are a central GBTM output. Their average within each group, the
+**average posterior probability (APP)** [@nagin2010], is the usual diagnostic of how clearly patients are
+assigned; values above about 0.7 are conventionally taken as adequate [@nagin2005]. The number
+of groups is usually chosen with the BIC.
+
+::: {.callout-important appearance="simple"}
+## How our GBTM analogue differs from real GBTM
+
+`GBTMMethod` is the statistical core of GBTM (a finite mixture of polynomial curves fitted by
+EM), not a reimplementation of GBTM software such as `traj` for Stata/SAS. It differs in four
+ways: it only models a Gaussian outcome (no censored-normal, Poisson or logit models); all
+groups share one polynomial degree; it has no time-varying covariates; and missing hours are
+interpolated before fitting instead of being handled in the likelihood. Like real GBTM, it
+assumes that patients in a group differ **only by noise** around the group curve: there are no
+patient-specific random effects such as an individual baseline.
+:::
+
+### Dynamic time warping k-means
+
+```{python}
+#| label: fig-dtw
+#| fig-cap: "Two identical ICP surges three hours apart: Euclidean distance compares the same hours and sees a large difference, while DTW matches each point to its counterpart within a ±3-hour band and finds the curves identical (toy data; curve B drawn 18 mmHg higher for clarity)."
+fig = dtw_vs_euclidean()
+plt.show()
+```
+
+Time-series k-means with DTW [@sakoe1978] keeps the k-means recipe (assign each curve to the
+nearest centre, update the centres), but measures distance after **warping time**: the
+distance is computed along the cheapest path through the matrix of point-by-point differences
+(right panel). A Sakoe-Chiba band limits how far in time a point may be matched; our wrapper
+uses ±3 hours.
+
+**DTW k-means is not GBTM.** It has no model of groups, no posterior probabilities and no BIC; its cluster centres are DTW barycentres [@petitjean2011].
+And because it forgives differences in timing, it groups curves with similar *shapes* even when
+the same event happens at different times. That answers a different question from "which
+patients follow the same course over time?".
+
+## On the synthetic cohort
+
+```{python}
+#| output: asis
+pm = T.mean(axis=1)
+grp = pd.Series(pm).groupby(truth)
+print(f"The trajectory cohort has {len(T)} patients with {T.shape[1]} hours of monitoring "
+      f"each, {np.bincount(truth).min()} per true trajectory (improving, stable, "
+      f"deteriorating). It has longer recordings and stronger trends than the default cohort, "
+      f"so that the groups are recoverable at all. Each patient becomes one curve of hourly "
+      f"mean ICP. Patients also differ in their baseline: within a true group, the standard "
+      f"deviation of patients' mean ICP is {grp.std().mean():.1f} mmHg on average, while the "
+      f"group means of this level are {', '.join(f'{v:.1f}' for v in grp.mean())} mmHg.")
+```
+
+```{python}
+#| label: fig-fits
+#| fig-cap: "On raw hourly ICP the GBTM-like mixture sorts patients mostly by baseline level, DTW k-means does better but its centres are jagged, and removing each patient's mean lets the mixture recover the three courses (bold = fitted group curve or DTW centre, colour = matched true group)."
+def matched_curves(m, lab):
+    """Fitted curves reordered so curve k belongs to matched true group k."""
+    curves = m.group_curves()
+    out = np.full((3, curves.shape[1]), np.nan)
+    for c in range(3):
+        if (m.labels_ == c).any():
+            out[lab[m.labels_ == c][0]] = curves[c]
+    return out
+
+panels = []
+for name in list(VARIANTS)[:3]:
+    m = fits[name]
+    lab = ev.match_labels(truth, m.labels_)
+    panels.append((f"{name}   ARI {ari[name]:.2f}", lab, matched_curves(m, lab),
+                   VARIANTS[name][1]))
+fig = trajectory_fits(hours, T, truth, panels, TRAJECTORY_KEYS)
+plt.show()
+```
+
+```{python}
+#| output: asis
+names = list(VARIANTS)
+print(f"Agreement with the true trajectories: the GBTM-like mixture on raw ICP reaches "
+      f"**ARI {ari[names[0]]:.2f}**, DTW k-means **{ari[names[1]]:.2f}**, and the mixture on "
+      f"curves with each patient's mean removed **{ari[names[2]]:.2f}**. Removing the mean does "
+      f"not help DTW k-means (ARI {ari[names[3]]:.2f}). So the main obstacle on this cohort is "
+      f"not timing, which DTW handles, but **between-patient baseline offsets**, which GBTM's "
+      f"no-random-effects assumption cannot absorb: a patient whose ICP is 5 mmHg higher "
+      f"throughout is pulled towards a higher group, whatever the course of their ICP.")
+# Evidence: split patients into 3 groups by level alone or by change alone, and compare.
+from sklearn.cluster import KMeans
+level = T.mean(axis=1, keepdims=True)
+change = T[:, -12:].mean(axis=1, keepdims=True) - T[:, :12].mean(axis=1, keepdims=True)
+by = {n: KMeans(3, n_init=10, random_state=0).fit_predict(v)
+      for n, v in (("level", level), ("change", change))}
+raw = fits[names[0]].labels_
+print(f"\n\nA check makes this concrete. Splitting patients into three groups by their mean ICP "
+      f"*level* alone reproduces the raw mixture's grouping almost exactly (ARI "
+      f"{ev.ari(raw, by['level']):.2f} between the two), while a split by *change* (last 12 h "
+      f"minus first 12 h) does not (ARI {ev.ari(raw, by['change']):.2f}).")
+```
+
+### Posterior probabilities and BIC: the usual diagnostics
+
+```{python}
+#| output: asis
+rows = []
+for name in (names[0], names[2]):
+    m = fits[name]
+    app = [m.posterior_[m.labels_ == g, g].mean() for g in range(3) if (m.labels_ == g).any()]
+    rows.append({"Model": name, "ARI vs truth": ari[name],
+                 "Group sizes": " / ".join(str(n) for n in np.bincount(m.labels_, minlength=3)),
+                 "Lowest APP": f"{min(app):.2f}",
+                 "Patients with max. posterior > 0.9": f"{(m.posterior_.max(axis=1) > 0.9).mean():.0%}"})
+print(pd.DataFrame(rows).round(2).to_markdown(index=False))
+print(f"\n\nBoth models look excellent by the APP criterion. The raw-ICP model is just as "
+      f"*confident* as the centred one, but much less *correct*. A likely reason is the length "
+      f"of the curves: with {T.shape[1]} hourly points per patient, small differences per "
+      f"point add up to large likelihood differences between groups, which push posteriors "
+      f"towards 0 or 1. A high APP shows that the model is sure of "
+      f"its assignments, not that the groups are real.")
+```
+
+```{python}
+#| label: fig-bic
+#| fig-cap: "BIC keeps decreasing beyond the true three groups for both variants, so choosing k by the BIC minimum would pick five groups here; the curve flattens after three groups only once patient means are removed."
+ks = [2, 3, 4, 5]
+bics, bic_ari = {}, {}
+for label, center in (("Raw ICP", False), ("Patient mean removed", True)):
+    models = [make_method("gbtm", n_clusters=k, random_state=0, center=center).fit(T)
+              for k in ks]
+    bics[label] = [m.bic_ for m in models]
+    bic_ari[label] = [ev.ari(truth, m.labels_) for m in models]
+fig = bic_curve(ks, bics, {"Raw ICP": style.METHOD_COLORS["gbtm"],
+                           "Patient mean removed": style.OKABE_ITO["vermillion"]})
+plt.show()
+```
+
+```{python}
+#| output: asis
+best_k = {label: ks[int(np.argmin(v))] for label, v in bics.items()}
+c = bics["Patient mean removed"]
+print(f"The BIC is lowest at k = {best_k['Raw ICP']} for raw ICP and at k = "
+      f"{best_k['Patient mean removed']} with patient means removed. For the centred model, "
+      f"going from 2 to 3 groups lowers the BIC by {c[0] - c[1]:.0f}, and each further group "
+      f"by only {c[1] - c[2]:.0f} and {c[2] - c[3]:.0f}. The extra groups do not match the "
+      f"truth better: with patient means removed, ARI is "
+      + ", ".join(f"{a:.2f} (k = {k})" for k, a in zip(ks, bic_ari['Patient mean removed'],
+                                                        strict=True))
+      + ". In practice, GBTM studies combine BIC with group size, APP and interpretability "
+      "[@nagin2005]; here the BIC alone would have kept adding groups.")
+```
+
+## Strengths
+
+* Answers a patient-level question ("which courses exist?") that window methods cannot.
+* The GBTM-like mixture gives smooth, interpretable group curves and membership probabilities
+  for every patient.
+* DTW k-means is robust to differences in timing, e.g. when the same event happens a few
+  hours earlier in one patient than in another.
+
+## Weaknesses
+
+* Needs many patients: every patient is a single data point.
+* The GBTM-like mixture has no random effects, so between-patient baseline differences can
+  dominate the grouping (ARI 0.36 vs 0.85 after centring here). Removing the patient mean is a
+  crude fix that also throws away real differences in level.
+* High posterior probabilities and a decreasing BIC do not prove that the groups exist.
+* DTW k-means is not a statistical model: no probabilities, no BIC, centres that can be
+  jagged, and results that depend on the warping band and on the random start.
+* Both need complete, aligned curves: gaps must be filled first, and the choice of variable,
+  time resolution and time zero (admission, injury, start of monitoring) shapes the result.
+
+## When to use it in neurocritical care
+
+When the question is about **courses over days** in a cohort large enough to have many
+patients per group, for example how ICP or PRx evolves during the first days of monitoring.
+Check whether groups are driven by baseline level or by change over time (fit with and without
+patient-level centring, or use models with random effects), report APP, group sizes and BIC
+together, and treat the groups as a description of the cohort rather than as natural kinds.
+
+## In the reviewed literature
+
+Group-based trajectory modelling was used in **1 of 18** studies in the systematic review by
+@tas2025, to describe ICP trajectories [@jha2018]. DTW-based clustering was not among the
+reviewed methods; it is included here as a common alternative for time series.
+
+## Code
+
+```python
+from neuroclust.methods import make_method
+from neuroclust.pipeline import patient_trajectories
+T, pids = patient_trajectories(data, "icp", 60)         # one row of hourly ICP per patient
+gbtm = make_method("gbtm", n_clusters=3, random_state=0, center=True).fit(T)
+gbtm.posterior_        # membership probability per patient and group
+gbtm.bic_              # for choosing the number of groups
+gbtm.group_curves()    # fitted polynomial curve per group
+dtw = make_method("trajectory_kmeans", n_clusters=3, random_state=0).fit(T)
+```
+
+## References
+
+::: {#refs}
+:::

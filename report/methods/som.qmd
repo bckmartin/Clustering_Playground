@@ -1,0 +1,205 @@
+---
+title: "Self-organising map"
+subtitle: "A 2-D map of prototypes that keeps similar windows next to each other"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.cluster import KMeans
+from neuroclust import style, evaluation as ev
+from neuroclust.methods import make_method
+from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.synth import STATE_KEYS
+from neuroclust.viz.radar import radar_plotly
+from neuroclust.viz.mechanisms.som import som_maps, som_training, som_two_stage
+style.use()
+cohort, data, labels = default_run()
+metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_index("method")
+KEY = "som"
+
+# Refit the SOM (about 2 s; same seed as the cached labels) to look inside the map.
+som = make_method(KEY, n_clusters=4, random_state=0).fit(data.X)
+bmu = som._bmu(data.X)  # best-matching map node of every window
+g = som.u_matrix().shape[0]
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**. The results show how the method behaves under controlled
+conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+A self-organising map (SOM) squeezes many monitoring variables onto a small 2-D grid of
+"typical windows", with similar windows next to each other. The map is a strong *visual*
+summary. To get *k* clusters, a second clustering step is needed, and on our cohort that step
+is where most of the accuracy is lost.
+:::
+
+## Intuition
+
+Picture a fishing net with 8 × 8 knots, thrown into the cloud of 10-minute windows. Each knot
+is a prototype: a typical combination of ICP, MAP, PRx, PbtO₂, heart rate and EEG. During
+training, every window pulls the nearest knot towards itself, and because the knots are tied
+together, it also pulls that knot's neighbours on the net. Over time the net spreads out over
+the data. Knots that are neighbours on the net end up describing similar physiology, so the
+net can be laid flat and read as a map.
+
+## How it works
+
+```{python}
+#| label: fig-mechanism
+#| fig-cap: "The prototype grid starts tangled, is first pulled into a coherent sheet and then spreads out over the windows, while neighbouring nodes stay neighbours (toy 2-D view of 500 synthetic windows, 8 × 8 map)."
+fig = som_training()
+plt.show()
+```
+
+Training repeats one step many times: pick a window, find its **best-matching unit** (the
+nearest prototype), and move that prototype *and its map neighbours* a little towards the
+window. Both the step size and the neighbourhood radius shrink as training goes on, so the map
+first organises globally and then fine-tunes locally [@kohonen1990].
+
+A SOM with 64 nodes is not a clustering into four groups. The usual recipe is **two-stage**
+[@vesanto2000]: cluster the prototypes, then give each window the cluster of its
+best-matching prototype. Here the prototypes are grouped with Ward linkage.
+
+```{python}
+#| label: fig-two-stage
+#| fig-cap: "Two-stage clustering: the 64 trained prototypes are grouped with Ward linkage, the groups form connected regions on the map, and every window inherits its prototype's group."
+fig = som_two_stage()
+plt.show()
+```
+
+## On the synthetic cohort
+
+```{python}
+#| output: asis
+m = metrics.loc[KEY]
+window_methods = [k for k in style.METHODS if k in metrics.index]
+ari_rank = metrics.loc[window_methods, "ari"].rank(ascending=False).astype(int)[KEY]
+stab_rank = metrics.loc[window_methods, "stability"].rank(ascending=False).astype(int)[KEY]
+print(f"On the default cohort ({len(data.X):,} ten-minute windows from {len(cohort)} patients), "
+      f"the SOM reaches **ARI {m.ari:.2f}** against the true states (rank {ari_rank} of "
+      f"{len(window_methods)} window methods; k-means reaches {metrics.loc['kmeans', 'ari']:.2f}) "
+      f"and a patient-subsampling stability of **{m.stability:.2f}** "
+      f"(rank {stab_rank} of {len(window_methods)}).")
+```
+
+Is the map itself the problem, or the second step? Because we know the true states, we can
+check. If every map node were simply labelled with the most common true state of its windows
+(an "oracle" labelling that is impossible without ground truth), the map would score much
+better than the Ward step does. Grouping the same 64 prototypes with k-means instead of Ward
+also does better:
+
+```{python}
+#| output: asis
+counts = np.zeros((g * g, 4))
+np.add.at(counts, (bmu, data.y), 1)
+oracle = counts.argmax(axis=1)[bmu]
+km_nodes = KMeans(4, n_init=10, random_state=0).fit(som.codebook_).labels_
+rows = pd.DataFrame({
+    "Labelling of the same 8 × 8 map": [
+        "Ward on the 64 prototypes (the method's output)",
+        "k-means on the 64 prototypes",
+        "Oracle: each node's most common true state",
+    ],
+    "ARI vs true states": [ev.ari(data.y, som.labels_), ev.ari(data.y, km_nodes[bmu]),
+                           ev.ari(data.y, oracle)],
+}).round(2)
+print(rows.to_markdown(index=False))
+print(f"\n\nThe nodes are fairly pure: {counts.max(axis=1).sum() / counts.sum():.0%} of "
+      "windows have the most common true state of their node. Most of the loss therefore happens when 64 "
+      "prototypes are merged into four groups, not when windows are mapped to prototypes.")
+```
+
+```{python}
+#| label: fig-maps
+#| fig-cap: "The map keeps similar windows together, so each true state fills a connected region (right; pale nodes hold a mix of states), but the Ward borders (black lines) follow these regions only roughly. The U-matrix (left) shows broad zones of stretch rather than sharp ridges, because the states overlap."
+fig = som_maps(som.u_matrix(), som.node_labels_, bmu, data.y, STATE_KEYS)
+plt.show()
+```
+
+How to read the two maps. The **U-matrix** shows, for each node, the average distance to its
+neighbouring prototypes: dark nodes sit where the map has to stretch across sparse data, which
+is where cluster borders are likely. The **majority-state map** is only possible with ground
+truth. In a real study the equivalent is to colour the map by each variable in turn
+("component planes") and interpret the regions.
+
+```{python}
+#| label: fig-radar
+#| fig-cap: "SOM cluster profiles (line = median, band = interquartile range), each matched to the most similar true state. Hover for values in physical units."
+matched = ev.match_labels(data.y, labels[KEY])
+colors = {i: style.STATE_COLORS[k] for i, k in enumerate(STATE_KEYS)}
+names = {i: f"Cluster → {style.STATE_SHORT[k]}" for i, k in enumerate(STATE_KEYS)}
+radar_plotly(data.profiles, matched, colors, names).show()
+```
+
+```{python}
+#| output: asis
+df_imb, _ = load_experiment("imbalance")
+imb = df_imb.groupby(["synth.imbalance", "method"])["ari"].mean().unstack()
+top = imb.index.max()
+print(f"The SOM is not always behind. When states are strongly imbalanced (imbalance {top:g}), "
+      f"its mean ARI is {imb.loc[top, KEY]:.2f}, above k-means ({imb.loc[top, 'kmeans']:.2f}), "
+      f"the Gaussian mixture ({imb.loc[top, 'gmm']:.2f}) and Ward linkage "
+      f"({imb.loc[top, 'hierarchical_ward']:.2f}). Average linkage does much better still "
+      f"({imb.loc[top, 'hierarchical_average']:.2f}; see "
+      f"[Hierarchical clustering](hierarchical.qmd)), and the comparison rests on "
+      f"{df_imb['seed'].nunique()} seeds only.")
+```
+
+```{python}
+#| label: fig-imbalance
+#| fig-cap: "With balanced states the SOM trails k-means and the Gaussian mixture, but it loses less accuracy than they do as rare states become rarer; average linkage is the exception that improves with imbalance (mean ± SD over 3 seeds)."
+sweep_figure(df_imb, "synth.imbalance", "ari", x_title="State imbalance",
+             y_title="ARI vs true states",
+             methods=["kmeans", "gmm", "hierarchical_ward", "hierarchical_average",
+                      "som"]).show()
+```
+
+## Strengths
+
+* Turns six or more variables into one 2-D picture that can be read and discussed, with
+  similar physiology in neighbouring map cells.
+* Fast to train on many windows; the prototypes are interpretable "typical windows".
+* The map can be coloured by any variable, outcome or patient group after training, which
+  makes it a good exploration tool.
+
+## Weaknesses
+
+* It is not a clustering method on its own: the number of clusters comes from a second step,
+  and that step drives the result (Ward on the prototypes loses accuracy here).
+* Many settings (grid size, neighbourhood radius, learning rate, number of iterations) with
+  few principled rules for choosing them.
+* Less stable than k-means or the Gaussian mixture across patient subsamples on this cohort.
+* Ignores time: windows are mapped one at a time.
+
+## When to use it in neurocritical care
+
+As an **exploration and visualisation tool** for multivariate monitoring data, for example to
+see which combinations of variables occur together and how a patient moves across the map over
+time. If a fixed number of groups is needed, report the two-stage procedure explicitly and
+check how the result changes with the prototype-clustering method and with the grid size.
+
+## In the reviewed literature
+
+Kohonen self-organising maps were used in **1 of 18** studies in the systematic review by
+@tas2025: an analysis of cerebral microdialysis data [@nelson2004].
+
+## Code
+
+```python
+from neuroclust.methods import make_method
+model = make_method("som", n_clusters=4, random_state=0, grid=8).fit(data.X)
+model.labels_          # cluster per window (via its best-matching prototype)
+model.codebook_        # the 64 prototypes in scaled feature space
+model.node_labels_     # Ward cluster of each prototype
+model.u_matrix()       # mean distance of each node to its neighbours
+```
+
+## References
+
+::: {#refs}
+:::

@@ -1,0 +1,282 @@
+---
+title: "Hidden Markov model"
+subtitle: "Hidden states that persist over time and switch with learned probabilities"
+---
+
+```{python}
+#| label: setup
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from scipy.optimize import linear_sum_assignment
+from neuroclust import style, evaluation as ev
+from neuroclust.methods import make_method
+from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.synth import STATE_KEYS
+from neuroclust.viz.methods import timeline_ribbons
+from neuroclust.viz.radar import radar_plotly
+from neuroclust.viz.mechanisms.hmm import dwell_comparison, hmm_toy, transition_diagram
+style.use()
+cohort, data, labels = default_run()
+metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_index("method")
+KEY = "hmm"
+WINDOW_MIN = 10
+
+# Refit the HMM (a few seconds; same seed as the cached labels) to get its transition matrix.
+hmm = make_method(KEY, n_clusters=4, random_state=0).fit(data.X, data.lengths)
+# Put the fitted states in the order of the true states they match best.
+_, order = linear_sum_assignment(
+    -pd.crosstab(data.y, hmm.labels_).reindex(index=range(4), columns=range(4),
+                                               fill_value=0).to_numpy())
+P_fit = hmm.transmat_[np.ix_(order, order)]
+P_true = ev.transition_matrix(data.y, data.lengths, n_states=4)
+```
+
+::: {.callout-note appearance="simple"}
+All data on this page are **synthetic**. The results show how the method behaves under controlled
+conditions, not clinical findings.
+:::
+
+::: {.takeaway}
+A hidden Markov model (HMM) is a Gaussian mixture that knows the order of the windows. It
+assumes a patient stays in a state for a while and learns how likely each switch is. On our
+cohort it is not more accurate than k-means overall, but its state sequences flicker less and
+its episode durations are closer to the truth.
+:::
+
+## Intuition
+
+A clinician looking at a monitor does not re-diagnose the patient from scratch every ten
+minutes. If ICP has been high for the last hour, one slightly lower reading is more likely
+noise than a sudden recovery. An HMM builds in exactly this prior: physiological states are
+*persistent*, and a window is labelled using both its own values and the states of the
+windows around it.
+
+## How it works
+
+```{python}
+#| label: fig-toy
+#| fig-cap: "Both models see the same noisy values; labelled one window at a time, the Gaussian mixture flickers wherever the two states overlap, while the HMM uses time order to recover the long episodes (1-D toy with two persistent states)."
+fig = hmm_toy()
+plt.show()
+```
+
+An HMM has two parts [@rabiner1989]:
+
+* **Emissions.** Each hidden state produces observations from its own distribution, here a
+  multivariate Gaussian over the six window features, exactly as in a
+  [Gaussian mixture](gmm.qmd).
+* **Transitions.** A matrix gives the probability of moving from state *i* in one window to
+  state *j* in the next. Large diagonal values mean persistent states: a stay probability
+  *p* implies a mean episode length of 1 / (1 − *p*) windows.
+
+Both parts are learned together with the Baum-Welch (EM) algorithm. The state sequence is then
+decoded with the **Viterbi algorithm** [@viterbi1967], which finds the single most likely path of states for a
+whole sequence, trading off "this window looks like state A" against "switching to A costs a
+transition". In our pipeline each patient's windows are one sequence, and data gaps split a
+sequence, so the chain never jumps across patients or gaps.
+
+```{python}
+#| label: fig-transitions
+#| fig-cap: "The HMM fitted to the synthetic cohort learns that every state is persistent (stay probability about 0.9 per 10-minute window) and that, when a switch happens, all other states are about equally likely."
+names = [style.STATE_SHORT[k] for k in STATE_KEYS]
+fig = transition_diagram(P_fit, names, [style.STATE_COLORS[k] for k in STATE_KEYS],
+                         window_min=WINDOW_MIN)
+plt.show()
+```
+
+```{python}
+#| output: asis
+fit_stay, true_stay = np.diag(P_fit), np.diag(P_true)
+print(f"The fitted stay probabilities ({fit_stay.min():.2f} to {fit_stay.max():.2f}) are a "
+      f"little higher than those measured on the true state sequences "
+      f"({true_stay.min():.2f} to {true_stay.max():.2f}), so the model expects slightly longer "
+      f"episodes than really occur. That is a mild tendency to over-smooth.")
+```
+
+## On the synthetic cohort
+
+```{python}
+#| output: asis
+m = metrics.loc[KEY]
+sr_true = ev.switch_rate(data.y, data.lengths)
+print(f"On the default cohort ({len(data.X):,} ten-minute windows from {len(cohort)} patients), "
+      f"the HMM reaches **ARI {m.ari:.2f}** against the true states. That is about the same as "
+      f"k-means ({metrics.loc['kmeans', 'ari']:.2f}) and the Gaussian mixture "
+      f"({metrics.loc['gmm', 'ari']:.2f}), which use exactly the same features but ignore time. "
+      f"The difference is in the *sequences*: the HMM changes state at "
+      f"{m.switch_rate:.0%} of the steps from one window to the next, against {sr_true:.0%} in "
+      f"the truth and {metrics.loc['kmeans', 'switch_rate']:.0%} for k-means.")
+```
+
+```{python}
+#| label: fig-dwell
+#| fig-cap: "Ignoring time cuts true episodes into shorter pieces (k-means and the Gaussian mixture), while the HMM's episodes are as long as the true ones or slightly longer."
+series = {"Ground truth": data.y, "k-means": labels["kmeans"],
+          "Gaussian mixture": labels["gmm"], "Hidden Markov model": labels[KEY]}
+cols = {"Ground truth": style.INK["muted"], "k-means": style.METHOD_COLORS["kmeans"],
+        "Gaussian mixture": style.METHOD_COLORS["gmm"],
+        "Hidden Markov model": style.METHOD_COLORS["hmm"]}
+fig = dwell_comparison(series, data.lengths, cols, WINDOW_MIN)
+plt.show()
+```
+
+Episodes here are counted between data gaps, so true episodes look shorter than the generator's
+mean dwell time of 75 minutes. Smoothing is not free, though. Per patient, the HMM is sometimes
+more and sometimes less accurate than the static methods:
+
+```{python}
+#| output: asis
+acc = {}
+for k in ("kmeans", "gmm", KEY):
+    hit = ev.match_labels(data.y, labels[k]) == data.y
+    acc[k] = pd.Series(hit).groupby(data.meta["patient"].to_numpy()).mean()
+acc = pd.DataFrame(acc)
+gain = acc[KEY] - acc[["kmeans", "gmm"]].max(axis=1)
+best_pid, worst_pid = gain.idxmax(), gain.idxmin()
+print(f"Compared with the better of k-means and the Gaussian mixture, the HMM labels more "
+      f"windows correctly for {(gain > 0).sum()} of {len(gain)} patients and fewer for "
+      f"{(gain < 0).sum()}. The two timelines below show the patient where it gains most "
+      f"({best_pid}: {acc.loc[best_pid, KEY]:.0%} vs {acc.loc[best_pid, ['kmeans', 'gmm']].max():.0%}) "
+      f"and the one where it loses most ({worst_pid}: {acc.loc[worst_pid, KEY]:.0%} vs "
+      f"{acc.loc[worst_pid, ['kmeans', 'gmm']].max():.0%}).")
+```
+
+```{python}
+#| label: fig-timeline-gain
+#| fig-cap: "Where the static methods flicker between states inside one true episode, the HMM keeps the episode intact (white gaps are windows dropped for missing data)."
+fig = timeline_ribbons(data.meta, data.y, {k: labels[k] for k in ("kmeans", "gmm", KEY)},
+                       best_pid, WINDOW_MIN)
+plt.show()
+```
+
+```{python}
+#| label: fig-timeline-loss
+#| fig-cap: "The flip side of smoothing: once the HMM settles on a wrong state it keeps it for a whole episode, so a single mistake lasts for hours instead of a few windows."
+fig = timeline_ribbons(data.meta, data.y, {k: labels[k] for k in ("kmeans", "gmm", KEY)},
+                       worst_pid, WINDOW_MIN)
+plt.show()
+```
+
+```{python}
+#| label: fig-radar
+#| fig-cap: "HMM state profiles (line = median, band = interquartile range), each matched to the most similar true state. Hover for values in physical units."
+matched = ev.match_labels(data.y, labels[KEY])
+colors = {i: style.STATE_COLORS[k] for i, k in enumerate(STATE_KEYS)}
+rnames = {i: f"State → {style.STATE_SHORT[k]}" for i, k in enumerate(STATE_KEYS)}
+radar_plotly(data.profiles, matched, colors, rnames).show()
+```
+
+### When does time order help?
+
+```{python}
+#| output: asis
+df_shape, _ = load_experiment("shape")
+sh = df_shape.groupby(["synth.shape", "method"])["ari"].mean().unstack()
+s_max = sh.index.max()
+print(f"When states are elongated and curved, windows in the overlap between states are "
+      f"ambiguous on their own, and the neighbouring windows settle the question. At the "
+      f"strongest shape setting ({s_max:g}) the HMM keeps a mean ARI of "
+      f"{sh.loc[s_max, KEY]:.2f}, against {sh.loc[s_max, 'gmm']:.2f} for the Gaussian mixture "
+      f"and {sh.loc[s_max, 'kmeans']:.2f} for k-means.")
+```
+
+```{python}
+#| label: fig-shape
+#| fig-cap: "As states become elongated and curved, every method loses accuracy, but the HMM loses the least (mean ± SD over 3 seeds)."
+sweep_figure(df_shape, "synth.shape", "ari", x_title="Within-state elongation / curvature",
+             y_title="ARI vs true states", methods=["kmeans", "gmm", "spectral", KEY]).show()
+```
+
+```{python}
+#| output: asis
+df_het, _ = load_experiment("heterogeneity")
+h = df_het.groupby(["synth.heterogeneity", "pipeline.per_patient_scaling", "method"])[
+    ["ari", "switch_rate"]].mean()
+h_max = df_het["synth.heterogeneity"].max()
+raw, pp = h.loc[(h_max, False)], h.loc[(h_max, True)]
+best_pp = h["ari"].unstack().xs(True, level=1).idxmax(axis=1)
+always = (best_pp == KEY).all()
+print(f"Between-patient differences are a different story. With strong heterogeneity "
+      f"({h_max:g}) and cohort-wide scaling, the HMM collapses to ARI {raw.loc[KEY, 'ari']:.2f} "
+      f"(k-means {raw.loc['kmeans', 'ari']:.2f}) and almost stops switching (switch rate "
+      f"{raw.loc[KEY, 'switch_rate']:.3f}). A state that never changes within a patient "
+      f"suggests the model has learned patient baselines instead of physiological states. "
+      f"Once each patient's features are scaled separately, the HMM "
+      + ("is the most accurate of all window methods at every heterogeneity level"
+         if always else "is among the most accurate methods")
+      + f" (at {h_max:g}: ARI {pp.loc[KEY, 'ari']:.2f}, k-means {pp.loc['kmeans', 'ari']:.2f}).")
+```
+
+```{python}
+#| label: fig-heterogeneity
+#| fig-cap: "With cohort-wide scaling, large between-patient offsets hurt the HMM (and spectral clustering) more than k-means; with per-patient scaling the HMM is the most accurate at every heterogeneity level (mean ± SD over 3 seeds)."
+sweep_figure(df_het, "synth.heterogeneity", "ari", x_title="Between-patient heterogeneity",
+             y_title="ARI vs true states", facet="pipeline.per_patient_scaling",
+             facet_titles={False: "Cohort-wide scaling", True: "Per-patient scaling"},
+             methods=["kmeans", "gmm", "spectral", KEY]).show()
+```
+
+## Strengths
+
+* Uses the time order of the windows, which every static method throws away.
+* Produces what clinicians and physiologists ask about directly: transition probabilities,
+  episode durations and state sequences per patient.
+* Copes better than static methods with elongated, curved states, because neighbouring
+  windows help to label ambiguous ones (see the shape experiment above).
+
+## Weaknesses
+
+```{python}
+#| output: asis
+df_sep, _ = load_experiment("separation")
+sep = df_sep.groupby(["synth.separation", "method"])["ari"].mean().unstack()
+df_mis, _ = load_experiment("missingness")
+mis = df_mis.groupby(["synth.missing_fraction", "pipeline.missing", "method"])["ari"].mean()
+mis_max = df_mis["synth.missing_fraction"].max()
+print(f"* Not automatically more accurate: on the default cohort its ARI matches k-means.\n"
+      f"* Over-smoothing: wrong states persist, and short true episodes can be absorbed into "
+      f"longer ones.\n"
+      f"* Sensitive to between-patient offsets unless features are scaled per patient (see "
+      f"above), and to poorly separated states: at separation 0.6 its ARI is "
+      f"{sep.loc[0.6, KEY]:.2f} against {sep.loc[0.6, 'kmeans']:.2f} for k-means.\n"
+      f"* Sensitive to how gaps are filled: with {mis_max:.0%} missing data filled by the "
+      f"median, its ARI drops to {mis.loc[(mis_max, 'median', KEY)]:.2f} (k-means "
+      f"{mis.loc[(mis_max, 'median', 'kmeans')]:.2f}). Dropping incomplete windows (the "
+      f"default) keeps it at {mis.loc[(mis_max, 'drop', KEY)]:.2f}.\n"
+      f"* Full-covariance Gaussian states break down with collinear features: adding CPP "
+      f"(an exact combination of MAP and ICP) lowered the HMM's ARI from 0.77 to 0.51 in our "
+      f"tests (see [Preprocessing](../pipeline.qmd)). Fitting takes longer than k-means and "
+      f"needs several random restarts.")
+```
+
+## When to use it in neurocritical care
+
+When the question is about **dynamics within patients**: how long phases with similar
+physiology last, how often they recur, and which tend to follow which. Use windows that are
+short compared with the episodes of interest, keep patients and data gaps as separate
+sequences, and consider per-patient scaling when baselines differ widely. Compare its states
+with a static method on the same features; if they disagree, the disagreement is informative.
+
+## In the reviewed literature
+
+Hidden Markov models were used in **1 of 18** studies in the systematic review by @tas2025,
+which modelled hourly ICP, CPP, PRx and RAP as hidden physiological states [@asgari2019]. The
+model on this page is in the spirit of that study, but runs on 10-minute windows of six
+synthetic features.
+
+## Code
+
+```python
+from neuroclust.methods import make_method
+model = make_method("hmm", n_clusters=4, random_state=0).fit(data.X, data.lengths)
+model.labels_          # Viterbi state per window
+model.transmat_        # fitted transition matrix
+from neuroclust.evaluation import dwell_times, switch_rate
+dwell_times(model.labels_, data.lengths)   # episode lengths per state, in windows
+```
+
+## References
+
+::: {#refs}
+:::

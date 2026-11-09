@@ -42,7 +42,8 @@ strengths and failure modes visible.
    give the largest gains.
 3. **Configuration choices change the answer.** On one cohort, 32 defensible preprocessing
    pipelines give the HMM an ARI between 0.18 and 0.83.
-4. **Internal quality is not correctness.** HDBSCAN has the best silhouette and the worst ARI.
+4. **Internal quality is not correctness.** HDBSCAN has the best silhouette (computed on
+   the 20% of windows it does not call noise) and the worst ARI.
    The Hopkins statistic is close to 1 even for a single Gaussian cloud.
 5. **Every method always returns clusters**, even when the states are indistinguishable.
 6. **For trajectories, baselines, not timing, are the obstacle.** Removing each patient's mean

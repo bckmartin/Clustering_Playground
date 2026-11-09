@@ -38,10 +38,12 @@ sweep_figure(df, "synth.separation", "ari", x_title="State separation (1 = refer
 
 ## What we learn
 
-* At separation 0.2–0.4 every method's ARI is close to zero. Yet each one still delivers *k*
+* At separation 0.2 every method's ARI is close to zero, and at 0.4 the best method reaches
+  only about 0.25. Yet each one still delivers *k*
   clusters with plausible-looking profiles. Without ground truth, nothing in the output warns
   you.
-* Between 0.6 and 1.0, k-means, the Gaussian mixture, spectral clustering and the HMM pull ahead
-  of hierarchical average linkage, the SOM and HDBSCAN.
+* From a separation of 0.8, k-means, the Gaussian mixture, spectral clustering and the HMM pull
+  ahead of average linkage, the SOM and HDBSCAN. At 0.6 the picture is mixed: k-means and the
+  GMM lead, while the HMM (0.31) and spectral clustering (0.39) still lag behind Ward and the SOM.
 * The Hopkins statistic is near 1 at **every** separation (see [Evaluation](../evaluation.qmd)),
   so it cannot warn you either.

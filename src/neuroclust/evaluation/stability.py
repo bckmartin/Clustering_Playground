@@ -36,7 +36,8 @@ def subsample_stability(
 
     Two sources of variation are mixed on purpose: each run uses a different patient subset
     *and* a different random seed, as an analyst repeating the study would. With
-    ``frac = 0.8`` two runs share about 60% of their training patients. For HDBSCAN, noise
+    ``frac = 0.8`` about 64% of the cohort is in the
+    training set of both runs (80% of each run's patients). For HDBSCAN, noise
     (-1) counts as a label of its own in the ARI. The design follows the "refit, then
     predict on common data" approach of Lange et al. (2004).
 

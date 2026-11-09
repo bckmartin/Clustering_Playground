@@ -5,4 +5,4 @@ grid:
 seeds: [0, 1, 2]
 notes: >
   imbalance = 1.5 leaves the stable state at about 75% of the time and hypoxia at 1-2%.
-  Per-state recall is in the confusion matrices of the report page.
+  Per-state recall is shown on the report page.

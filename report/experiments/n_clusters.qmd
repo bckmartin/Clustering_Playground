@@ -20,7 +20,7 @@ Synthetic data: these results describe how the methods behave under controlled c
 ::: {.takeaway}
 Every method happily returns whatever *k* you ask for. In this well-behaved setting the
 intrinsic metrics do point to the true *k* = 4, but only because the states are
-reasonably separated and round.
+reasonably separated and only mildly curved.
 :::
 
 ```{python}

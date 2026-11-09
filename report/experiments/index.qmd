@@ -20,7 +20,8 @@ clinical findings.
 :::
 
 Each experiment starts from the same default cohort (40 patients, 24 h, four states,
-10-minute windows), changes **one** thing, and scores every method against the known truth.
+10-minute windows), changes **one** thing (the noise experiment also uses 2-minute windows,
+and the trajectory experiments use the 72-hour trajectory cohort), and scores every method against the known truth.
 Each condition is repeated on several independently generated cohorts (seeds), and figures
 show the mean ± 1 SD across them. Configurations live in `experiments/configs/`, and results
 are cached in `results/experiments/` together with the exact configuration that produced

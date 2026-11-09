@@ -211,8 +211,16 @@ def design_markdown(meta: dict) -> str:
     if "pipeline.features" in exp.get("grid", {}):
         grid = f"{len(exp['grid']['pipeline.features'])} feature sets (see figure)"
     lines.append(
-        f"**Design.** Everything as in the default cohort except: {grid}. "
-        f"{len(exp['seeds'])} independent cohorts (seeds) per condition"
+        f"**Design.** Everything as in `{exp.get('base', 'configs/default.yaml')}`"
+        + (
+            f" (with fixed changes {_fmt_overrides(exp['overrides'])})"
+            if exp.get("overrides")
+            else ""
+        )
+        + f" except: {grid}. "
+        f"{len(exp['seeds'])} independent "
+        + ("cohort (seed)" if len(exp["seeds"]) == 1 else "cohorts (seeds)")
+        + " per condition"
         + (
             f", {n_pat} patients × {hours} h each"
             if "synth.n_patients" not in exp.get("grid", {})
@@ -223,3 +231,7 @@ def design_markdown(meta: dict) -> str:
     if exp.get("notes"):
         lines += ["", f"*Note.* {exp['notes'].strip()}"]
     return "\n".join(lines)
+
+
+def _fmt_overrides(overrides: dict) -> str:
+    return ", ".join(f"`{sec}.{k}` = {v}" for sec, d in overrides.items() for k, v in d.items())

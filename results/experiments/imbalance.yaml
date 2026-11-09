@@ -1,5 +1,5 @@
-hash: a05cda6d8807
-runtime_s: 38.5
+hash: e344570f9d6a
+runtime_s: 36.5
 experiment:
   name: imbalance
   question: Can the methods find rare states?
@@ -21,7 +21,7 @@ experiment:
   hopkins: false
   stability: false
   notes: 'imbalance = 1.5 leaves the stable state at about 75% of the time and hypoxia
-    at 1-2%. Per-state recall is in the confusion matrices of the report page.
+    at 1-2%. Per-state recall is shown on the report page.
 
     '
 base_config:

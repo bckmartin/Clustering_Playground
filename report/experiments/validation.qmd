@@ -46,7 +46,7 @@ sweep_figure(df, "synth.n_patients", "ari_validation", x_title="Patients in each
 
 ```{python}
 #| label: fig-replication
-#| fig-cap: "Replication (agreement between transferred and refitted labels) grows with sample size for k-means, the GMM, spectral clustering and the HMM, but stays around 0.7 for hierarchical clustering and the SOM even with 80 patients."
+#| fig-cap: "Replication (agreement between transferred and refitted labels) grows with sample size for k-means, the GMM, spectral clustering and the HMM, but stays around 0.7 for average linkage and the SOM even with 80 patients."
 sweep_figure(df, "synth.n_patients", "replication", x_title="Patients in each cohort",
              y_title="Replication (ARI transfer vs refit)", log_x=True).show()
 ```

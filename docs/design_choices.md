@@ -133,7 +133,8 @@ Ground truth for a window is its **majority state**. Ground truth for a patient 
 * **Confusion matrices** include a "noise" column and are normalised by the full number of
   windows per true state, so discarding data cannot look like accuracy.
 * **Stability** refits on 80% patient subsamples, each with a different seed; the score
-  therefore includes seed variance, and two runs share about 60% of their training patients.
+  therefore includes seed variance, and about 64% of the cohort is in the
+  training set of both runs (80% of each run's patients).
 * **GBTM-like BIC** keeps decreasing past the true number of trajectory groups on our cohorts,
   and Gaussian-mixture BIC on the window data is lowest at k = 7, not 4. BIC rewards modelling
   patient baselines and curvature with extra components.

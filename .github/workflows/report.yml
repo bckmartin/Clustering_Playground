@@ -29,10 +29,10 @@ jobs:
         run: uv sync --all-groups --python 3.12
       - uses: quarto-dev/quarto-actions/setup@v2
         with:
-          version: 1.6.40
+          version: 1.7.32  # Quarto >= 1.7 renders plotly >= 6 figures
       - name: Render
         env:
-          QUARTO_PYTHON: .venv/bin/python
+          QUARTO_PYTHON: ${{ github.workspace }}/.venv/bin/python
           OMP_NUM_THREADS: "2"
         run: |
           uv run python scripts/hero_figure.py

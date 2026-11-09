@@ -40,7 +40,8 @@ sweep_figure(df, "synth.heterogeneity", "ari", x_title="Between-patient heteroge
 
 ## What we learn
 
-* Heterogeneity is the single most damaging difficulty in the playground. It is also
+* Heterogeneity is the most damaging of the realistic nuisances in the playground (only
+  making the states themselves indistinguishable is worse). It is also
   unavoidable in real cohorts: age, injury, sedation and sensor placement all shift baselines.
 * Methods that follow the local density structure (spectral) or temporal structure (HMM) are
   hit hardest. Each patient's windows form their own tight, persistent group, which these

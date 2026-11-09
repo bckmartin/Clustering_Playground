@@ -35,7 +35,7 @@ per-patient scaling (no or yes) × artefact removal (on or off) × missing data 
 
 ```{python}
 #| label: fig-multiverse
-#| fig-cap: "Each dot is one pipeline applied to the same cohort. k-means, spectral clustering and the Gaussian mixture are fairly robust to these choices; the HMM ranges from the best to among the worst, and average linkage from good to useless."
+#| fig-cap: "Each dot is one pipeline applied to the same cohort. k-means and spectral clustering are the most robust to these choices (ARI 0.60–0.80); the HMM ranges from the best to among the worst, and average linkage from good to useless."
 order = df.groupby("method")["ari"].median().sort_values().index.tolist()
 fig = go.Figure()
 choice_cols = ["pipeline.window_min", "pipeline.scaling", "pipeline.per_patient_scaling",

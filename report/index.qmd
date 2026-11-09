@@ -25,7 +25,7 @@ must not be used to guide patient care.
 Unsupervised clustering is increasingly used to find physiological states and patient phenotypes
 in neurocritical care. A recent systematic review of 18 studies [@tas2025] found:
 
-* methods chosen with little justification (hierarchical clustering in 10 studies, k-means in 6);
+* a small set of dominant methods (hierarchical clustering in 10 studies, k-means in 6);
 * results that depend heavily on configuration choices;
 * validation in a second cohort in only **1 of 18** studies;
 * small samples (median **42** patients);
@@ -60,7 +60,8 @@ print(f"""
    HMM an ARI anywhere from {hmm_range['min']:.2f} to {hmm_range['max']:.2f}.
    [→ Multiverse](experiments/multiverse.qmd)
 4. **Internal quality is not correctness.** HDBSCAN has the best silhouette
-   ({metrics.loc['hdbscan', 'silhouette']:.2f}) and the worst agreement with the truth
+   ({metrics.loc['hdbscan', 'silhouette']:.2f}, computed on the
+   {1 - metrics.loc['hdbscan', 'noise_frac']:.0%} of windows it does not call noise) and the worst agreement with the truth
    (ARI {metrics.loc['hdbscan', 'ari']:.2f}). The Hopkins statistic is close to 1 even for data
    without clusters. [→ Evaluation](evaluation.qmd)
 5. **Every method always returns clusters.** Even when states are indistinguishable, each method

@@ -1,0 +1,14 @@
+# Cohort for patient-level trajectory methods (GBTM-like mixture, DTW k-means).
+# Longer recordings and a stronger trajectory effect than the default cohort: with the
+# default 24 h and strength 1, hour-to-hour state switching swamps the slow trend and no
+# trajectory method recovers the groups (ARI ~0.15). See docs/design_choices.md.
+synth:
+  n_patients: 60
+  duration_h: 72
+  seed: 0
+  trajectory_strength: 1.5
+  icp_trend_mmhg: {improving: -6.0, stable: 0.0, deteriorating: 8.0}
+
+pipeline:
+  window_min: 60
+  missing: median

@@ -81,6 +81,9 @@ class WindowData:
         (runs of consecutive windows; see :attr:`lengths`).
     minutes
         Per-patient minute-level DataFrames (after cleaning), for plotting.
+    profiles
+        Window means of *all* variables in physical units (including CPP even when it is not
+        a clustering feature), same rows as ``X``. Used for cluster profiles and radar plots.
     """
 
     X: np.ndarray
@@ -89,6 +92,7 @@ class WindowData:
     meta: pd.DataFrame
     minutes: dict[str, pd.DataFrame]
     config: PipelineConfig
+    profiles: pd.DataFrame | None = None
 
     @property
     def y(self) -> np.ndarray:
@@ -152,7 +156,7 @@ def patient_minutes(patient: Patient, cfg: PipelineConfig) -> pd.DataFrame:
 def run_pipeline(cohort: Cohort, cfg: PipelineConfig | None = None) -> WindowData:
     """Run the full pipeline on a cohort and return a :class:`WindowData`."""
     cfg = cfg or PipelineConfig()
-    frames, metas, minutes = [], [], {}
+    frames, metas, profiles, minutes = [], [], [], {}
     for p in cohort.patients:
         mdf = patient_minutes(p, cfg)
         minutes[p.pid] = mdf
@@ -160,6 +164,9 @@ def run_pipeline(cohort: Cohort, cfg: PipelineConfig | None = None) -> WindowDat
             mdf[cfg.features], cfg.window_min, tuple(cfg.stats), cfg.min_coverage
         )
         wdf = wdf[_columns(cfg)]
+        prof = steps.aggregate_windows(
+            mdf[list(FEATURES)], cfg.window_min, ("mean",), cfg.min_coverage
+        )
         labels, purity = steps.window_truth(p.states, cfg.window_min)
         meta = pd.DataFrame(
             {
@@ -171,13 +178,16 @@ def run_pipeline(cohort: Cohort, cfg: PipelineConfig | None = None) -> WindowDat
             }
         )
         frames.append(wdf.reset_index(drop=True))
+        profiles.append(prof.reset_index(drop=True))
         metas.append(meta)
 
     feats = pd.concat(frames, ignore_index=True)
+    prof_all = pd.concat(profiles, ignore_index=True)
     meta = pd.concat(metas, ignore_index=True)
     if cfg.missing == "drop":
         keep = feats.notna().all(axis=1).to_numpy()
         feats, meta = feats[keep].reset_index(drop=True), meta[keep].reset_index(drop=True)
+        prof_all = prof_all[keep].reset_index(drop=True)
     elif cfg.missing == "median":
         feats = feats.fillna(feats.median())
         feats = feats.fillna(0.0)  # a feature missing for everyone
@@ -192,7 +202,7 @@ def run_pipeline(cohort: Cohort, cfg: PipelineConfig | None = None) -> WindowDat
     X_raw = feats.to_numpy(dtype=float)
     groups = meta["patient"].to_numpy() if cfg.per_patient_scaling else None
     X = steps.scale(X_raw, cfg.scaling, groups)
-    return WindowData(X, X_raw, list(feats.columns), meta, minutes, cfg)
+    return WindowData(X, X_raw, list(feats.columns), meta, minutes, cfg, prof_all)
 
 
 def _columns(cfg: PipelineConfig) -> list[str]:

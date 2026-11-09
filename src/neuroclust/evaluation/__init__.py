@@ -8,7 +8,7 @@ from .extrinsic import accuracy_matched, ari, confusion, contingency, match_labe
 from .intrinsic import calinski_harabasz, davies_bouldin, silhouette
 from .stability import seed_stability, subsample_stability
 from .temporal import dwell_times, sequence_accuracy, switch_rate, transition_matrix
-from .tendency import hopkins
+from .tendency import hopkins, hopkins_gaussian_null
 
 
 def summarize(
@@ -39,6 +39,7 @@ __all__ = [
     "davies_bouldin",
     "dwell_times",
     "hopkins",
+    "hopkins_gaussian_null",
     "match_labels",
     "nmi",
     "purity",

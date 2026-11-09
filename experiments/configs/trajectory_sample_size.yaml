@@ -1,0 +1,7 @@
+name: trajectory_sample_size
+question: How many patients do trajectory methods need?
+base: configs/trajectory.yaml
+mode: trajectory
+grid:
+  synth.n_patients: [15, 30, 60, 120]
+seeds: [0, 1, 2, 3, 4]

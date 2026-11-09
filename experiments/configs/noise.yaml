@@ -1,0 +1,10 @@
+name: noise
+question: Which methods tolerate noisy measurements, and does using time help?
+overrides:
+  pipeline: {window_min: 2}   # short windows, so noise is not averaged away
+grid:
+  synth.noise: [0.5, 1, 2, 4, 8]
+seeds: [0, 1, 2]
+notes: >
+  Uses 2-minute windows. With 10-minute windows, averaging removes most white noise
+  (each window averages 60 ICP samples), which is itself a lesson about aggregation.

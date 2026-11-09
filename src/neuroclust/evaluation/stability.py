@@ -34,6 +34,12 @@ def subsample_stability(
     then labels *all* windows with ``predict``. Agreement is the mean pairwise ARI between
     runs on all windows (1 = perfectly stable).
 
+    Two sources of variation are mixed on purpose: each run uses a different patient subset
+    *and* a different random seed, as an analyst repeating the study would. With
+    ``frac = 0.8`` two runs share about 60% of their training patients. For HDBSCAN, noise
+    (-1) counts as a label of its own in the ARI. The design follows the "refit, then
+    predict on common data" approach of Lange et al. (2004).
+
     Returns ``{"stability": mean pairwise ARI, "stability_sd": its SD,
     "ari_mean": mean ARI vs truth across runs}``.
     """

@@ -1,0 +1,7 @@
+name: sample_size
+question: How many patients does each method need to recover the true states?
+grid:
+  synth.n_patients: [5, 10, 20, 42, 80]
+seeds: [0, 1, 2, 3, 4]
+stability: true
+notes: 42 is the median sample size of the 18 studies in Tas et al. (2025). Cohorts are nested.

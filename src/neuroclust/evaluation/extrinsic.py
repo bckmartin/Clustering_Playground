@@ -67,13 +67,19 @@ def match_labels(y_true: np.ndarray, y_pred: np.ndarray) -> np.ndarray:
 
 
 def confusion(y_true: np.ndarray, y_pred: np.ndarray, normalize: bool = True) -> np.ndarray:
-    """Confusion matrix after :func:`match_labels` (rows = true classes, row-normalised)."""
+    """Confusion matrix after :func:`match_labels` (rows = true classes).
+
+    Columns are the matched clusters ``0..n-1``. If any point is labelled noise (-1), a final
+    column counts the noise, so a method that discards most windows cannot look perfect.
+    With ``normalize``, each row is divided by the *total* number of windows of that class.
+    """
+    y_true = np.asarray(y_true)
     matched = match_labels(y_true, y_pred)
-    n = max(int(np.max(y_true)), int(np.max(matched))) + 1
-    M = np.zeros((int(np.max(y_true)) + 1, n))
-    for t, p in zip(y_true, matched, strict=True):
-        if p >= 0:
-            M[t, p] += 1
+    n_cols = max(int(np.max(y_true)), int(np.max(matched))) + 1
+    has_noise = bool(np.any(matched < 0))
+    M = np.zeros((int(np.max(y_true)) + 1, n_cols + int(has_noise)))
+    cols = np.where(matched < 0, n_cols, matched)
+    np.add.at(M, (y_true, cols), 1)
     if normalize:
         M = M / np.maximum(M.sum(axis=1, keepdims=True), 1)
     return M

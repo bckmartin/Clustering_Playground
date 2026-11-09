@@ -77,7 +77,9 @@ def label_gallery(
 
 
 def confusion_grid(truth: np.ndarray, results: dict[str, np.ndarray]) -> plt.Figure:
-    """Row-normalised confusion matrices (true state x matched cluster) for each method."""
+    """Row-normalised confusion matrices (true state x matched cluster) for each method.
+
+    Rows sum to 1 over *all* windows of a state, including those labelled noise."""
     n = len(results)
     ncol = 4
     nrow = int(np.ceil(n / ncol))
@@ -103,7 +105,8 @@ def confusion_grid(truth: np.ndarray, results: dict[str, np.ndarray]) -> plt.Fig
         ax.set_title(style.METHOD_LABELS.get(key, key), fontsize=9.5)
         ax.set_yticks(range(len(names)))
         ax.set_yticklabels(names if ax in axes[:, 0] else [], fontsize=8)
-        cols = names + ["extra"] * (M.shape[1] - len(names))
+        n_extra = M.shape[1] - len(names) - int((lab < 0).any())
+        cols = names + ["extra"] * n_extra + (["noise"] if (lab < 0).any() else [])
         ax.set_xticks(range(M.shape[1]))
         ax.set_xticklabels(cols, rotation=45, ha="right", fontsize=8)
         ax.grid(False)
@@ -162,7 +165,7 @@ def metric_dots(table, metrics: list[tuple[str, str, bool]]) -> plt.Figure:
             ax.scatter(
                 v,
                 yi,
-                s=60,
+                s=110 if key == "hmm" else 60,
                 color=style.METHOD_COLORS[key],
                 marker=style.METHOD_MARKERS[key],
                 zorder=2,

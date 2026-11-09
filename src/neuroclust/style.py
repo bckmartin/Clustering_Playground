@@ -243,11 +243,27 @@ def caption(fig: plt.Figure, text: str, y: float = -0.02, dark: bool = False) ->
     Every figure in the project carries the note, so an image copied out of context still
     says that it shows simulated data.
     """
+    import textwrap
+
     ink = INK_DARK if dark else INK
-    fig.text(0.01, y, text, ha="left", va="top", fontsize=9.5, color=ink["secondary"], wrap=True)
+    width_in, height_in = fig.get_size_inches()
+    # Wrap explicitly (about 0.55 em per character) so we know how many lines we use.
+    chars = max(40, int(width_in * 72 / (9.5 * 0.53)))
+    lines = textwrap.wrap(text, chars)
+    fig.text(
+        0.01,
+        y,
+        "\n".join(lines),
+        ha="left",
+        va="top",
+        fontsize=9.5,
+        color=ink["secondary"],
+        linespacing=1.3,
+    )
+    line_frac = 9.5 * 1.3 / 72 / height_in
     fig.text(
         0.99,
-        y - 0.035,
+        y - line_frac * len(lines) - 0.25 * line_frac,
         "Synthetic data \u00b7 not clinical findings",
         ha="right",
         va="top",

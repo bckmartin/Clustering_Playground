@@ -1,0 +1,7 @@
+name: separation
+question: How far apart must the states be before the methods can find them?
+grid:
+  synth.separation: [0.2, 0.4, 0.6, 0.8, 1.0, 1.3, 1.6]
+seeds: [0, 1, 2]
+hopkins: true
+notes: separation scales the distance of each state's mean from the grand mean (1 = reference).

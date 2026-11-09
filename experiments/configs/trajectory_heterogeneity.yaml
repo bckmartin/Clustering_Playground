@@ -1,0 +1,9 @@
+name: trajectory_heterogeneity
+question: When can trajectory methods recover the patient groups?
+base: configs/trajectory.yaml
+mode: trajectory
+grid:
+  synth.heterogeneity: [0.0, 0.5, 1.0, 2.0]
+  synth.trajectory_strength: [0.5, 1.0, 1.5, 2.0]
+seeds: [0, 1, 2]
+notes: GBTM assumes patients in a group differ only by noise (no patient-specific baseline).

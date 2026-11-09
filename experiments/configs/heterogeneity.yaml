@@ -1,0 +1,6 @@
+name: heterogeneity
+question: Do differences between patients hide the shared states, and does per-patient scaling help?
+grid:
+  synth.heterogeneity: [0.0, 0.5, 1.0, 2.0, 3.0]
+  pipeline.per_patient_scaling: [false, true]
+seeds: [0, 1, 2]

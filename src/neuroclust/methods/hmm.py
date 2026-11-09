@@ -11,7 +11,8 @@ from .base import ClusterMethod, MethodInfo
 
 
 class HMMMethod(ClusterMethod):
-    """Gaussian hidden Markov model (as in Asgari et al., 2019).
+    """Gaussian hidden Markov model (in the spirit of Asgari et al., 2019, who modelled hourly
+    ICP, CPP, PRx and RAP; here it runs on 10-minute multimodal windows).
 
     Like a Gaussian mixture, each hidden state emits observations from its own Gaussian.
     Unlike a mixture, states are linked over time by a transition matrix: the state at

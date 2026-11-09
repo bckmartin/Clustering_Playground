@@ -1,0 +1,6 @@
+name: window_length
+question: How does the aggregation window (minutes to an hour) change what we find?
+grid:
+  pipeline.window_min: [2, 5, 10, 30, 60]
+seeds: [0, 1, 2]
+notes: Longer windows average away noise but mix states; truth is the window's majority state.

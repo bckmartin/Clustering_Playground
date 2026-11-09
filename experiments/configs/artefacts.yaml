@@ -1,0 +1,6 @@
+name: artefacts
+question: How much do uncleaned artefacts hurt, and does artefact removal fix it?
+grid:
+  synth.artefacts_per_day: [0, 4, 12, 24, 48]
+  pipeline.remove_artefacts: [true, false]
+seeds: [0, 1, 2]

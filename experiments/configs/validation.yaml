@@ -1,0 +1,10 @@
+name: validation
+question: Do clusters found in one cohort hold up in an independent cohort?
+mode: validation
+grid:
+  synth.n_patients: [10, 20, 42, 80]
+seeds: [0, 1, 2, 3, 4]
+notes: >
+  Only 1 of 18 reviewed studies validated its clusters in a second cohort. Here, the model
+  fitted on a derivation cohort labels an independent validation cohort (transfer), which is
+  compared with the truth and with a model refitted on the validation cohort (replication).

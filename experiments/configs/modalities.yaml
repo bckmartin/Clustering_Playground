@@ -1,0 +1,12 @@
+name: modalities
+question: How much does adding neuromonitoring modalities help?
+grid:
+  pipeline.features:
+    - [icp]
+    - [icp, map]
+    - [icp, map, prx]
+    - [icp, map, prx, pbto2]
+    - [icp, map, prx, pbto2, eeg_adr]
+    - [icp, map, prx, pbto2, hr, eeg_adr]
+seeds: [0, 1, 2]
+notes: Only 3 of the 18 reviewed studies combined two or more neuromonitoring signals.

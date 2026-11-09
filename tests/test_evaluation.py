@@ -64,3 +64,44 @@ def test_summarize_keys(small_windows):
     labels = make_method("kmeans").fit(d.X).labels_
     s = ev.summarize(d.y, labels, d.X, d.lengths)
     assert {"ari", "silhouette", "switch_rate", "n_clusters"} <= set(s)
+
+
+def test_hopkins_single_gaussian_in_6d_is_high_and_null_matches():
+    rng = np.random.default_rng(7)
+    blob = rng.normal(size=(1500, 6))
+    h = ev.hopkins(blob, seed=1)
+    assert h > 0.9  # the documented caveat: one blob looks "clustered" vs. uniform
+    assert abs(h - ev.hopkins_gaussian_null(blob, n_sim=2, seed=3)) < 0.05
+
+
+def test_confusion_counts_noise():
+    y = np.array([0, 0, 0, 0, 1, 1])
+    pred = np.array([0, -1, -1, -1, 1, 1])
+    M = ev.confusion(y, pred)
+    assert M.shape == (2, 3)
+    np.testing.assert_allclose(M[0], [0.25, 0, 0.75])
+
+
+def test_transition_matrix_does_not_bridge_noise():
+    labels = np.array([0, -1, 1, 1])
+    T = ev.transition_matrix(labels, n_states=2)
+    assert T[0, 1] == 0 and T[1, 1] == 1
+
+
+def test_subsampled_method_predicts_new_data():
+    from sklearn.datasets import make_blobs
+
+    X, y = make_blobs(400, centers=3, random_state=1)
+    m = make_method("spectral", n_clusters=3, max_fit_samples=100).fit(X[:300])
+    assert ev.ari(y[300:], m.predict(X[300:])) > 0.9
+
+
+def test_gbtm_loglik_increases_with_restarts_and_centering(small_windows):
+    from neuroclust.pipeline import patient_trajectories
+
+    T, _ = patient_trajectories(small_windows, "icp", 60)
+    a = make_method("gbtm", n_clusters=2, n_init=1).fit(T).log_likelihood_
+    b = make_method("gbtm", n_clusters=2, n_init=5).fit(T).log_likelihood_
+    assert b >= a - 1e-6
+    c = make_method("gbtm", n_clusters=2, center=True).fit(T)
+    assert c.labels_.shape == (len(T),)

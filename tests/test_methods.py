@@ -94,3 +94,11 @@ def test_gbtm_posterior_and_bic(trajectories):
 def test_unknown_method():
     with pytest.raises(KeyError):
         make_method("dbscan_plus_plus")
+
+
+@pytest.mark.parametrize("key", WINDOW_METHODS)
+def test_single_feature_input(key):
+    rng = np.random.default_rng(0)
+    X = np.r_[rng.normal(0, 1, (100, 1)), rng.normal(6, 1, (100, 1))]
+    labels = make_method(key, n_clusters=2).fit(X, [200]).labels_
+    assert len(labels) == 200

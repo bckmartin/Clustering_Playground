@@ -1,3 +1,4 @@
-method,ari
-gbtm,0.364888970904841
-trajectory_kmeans,0.6287864046182785
+method,center,ari
+gbtm,False,0.364888970904841
+trajectory_kmeans,False,0.6287864046182785
+gbtm,True,0.8539955762871472

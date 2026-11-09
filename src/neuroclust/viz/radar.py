@@ -7,6 +7,8 @@ Reading guide
   "higher value", never "worse".
 * The line is the cluster **median**; the shaded band is its interquartile range (IQR). A
   wide band means the cluster is heterogeneous on that variable.
+* Values outside the 5th-95th percentile range are drawn at the edge of the plot; a
+  median that is cut off this way is shown as a hollow marker (bands are cut silently).
 * Pressure variables sit next to each other (ICP, CPP, MAP), followed by heart rate, EEG,
   oxygenation and autoregulation (PRx), so related variables form neighbouring spokes.
 
@@ -119,7 +121,27 @@ def radar(
             ls=linestyles.get(k, "-"),
             label=f"{names[k]} (n = {tab['n'].loc[k]})",
         )
-        ax.scatter(theta, med[:-1], s=14, color=col, zorder=3, edgecolor="white", lw=0.8)
+        raw = (tab["median"].loc[k].to_numpy() - lo) / (hi - lo)
+        clipped = (raw < -0.05) | (raw > 1.08)
+        ax.scatter(
+            theta[~clipped],
+            med[:-1][~clipped],
+            s=14,
+            color=col,
+            zorder=3,
+            edgecolor="white",
+            lw=0.8,
+        )
+        # Medians beyond the 5-95 % range are drawn at the edge as hollow markers.
+        ax.scatter(
+            theta[clipped],
+            med[:-1][clipped],
+            s=26,
+            facecolor="white",
+            edgecolor=col,
+            lw=1.6,
+            zorder=4,
+        )
 
     ax.set_theta_offset(np.pi / 2)
     ax.set_theta_direction(-1)
@@ -163,7 +185,7 @@ def radar_small_multiples(
     fig, axes = plt.subplots(
         nrow,
         ncol,
-        figsize=(3.3 * ncol, 3.5 * nrow),
+        figsize=(4.3 * ncol, 4.4 * nrow + 0.5),
         subplot_kw={"projection": "polar"},
         squeeze=False,
     )
@@ -193,14 +215,15 @@ def radar_small_multiples(
             {k: "cluster"},
             variables,
             reference=profiles,
-            spoke_labels=False,
+            spoke_labels=True,
         )
+        ax.tick_params(axis="x", labelsize=7, pad=6)
         n = int((matched == k).sum())
         name = style.STATE_SHORT[STATE_KEYS[k]] if is_state else "unmatched"
-        ax.set_title(f"Cluster → {name}\n{n} windows", fontsize=9.5, pad=14)
+        ax.set_title(f"Cluster → {name}\n{n} windows", fontsize=9.5, pad=26)
     if title:
         fig.suptitle(title, x=0.01, ha="left", fontweight="bold")
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 1, 0.93) if title else None)
     return fig
 
 

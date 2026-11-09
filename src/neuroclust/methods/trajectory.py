@@ -8,6 +8,10 @@ Two analogues of group-based trajectory modelling (GBTM; Nagin, 2005; used by Jh
   only a Gaussian outcome (no censored-normal, Poisson or logit link), one polynomial degree
   shared by all groups, no time-varying covariates, and missing time points must be filled
   beforehand. The number of groups would normally be chosen by BIC (``bic_``).
+Both accept ``center=True`` to remove each patient's baseline level before clustering
+(see :func:`_center`). On our cohorts, between-patient baseline offsets are the main reason
+trajectory groups are hard to recover.
+
 * :class:`DTWKMeansMethod`: time-series k-means with dynamic time warping (tslearn). This
   is *not* a model of trajectories: DTW lets curves stretch in time, so it groups similar
   *shapes* even when they happen at different moments.
@@ -21,6 +25,15 @@ from sklearn.cluster import KMeans
 from tslearn.clustering import TimeSeriesKMeans
 
 from .base import ClusterMethod, MethodInfo
+
+
+def _center(X: np.ndarray, center: bool) -> np.ndarray:
+    """Optionally subtract each patient's own mean, so only the *shape* of the curve counts.
+
+    Without centring, a patient whose ICP is simply 5 mmHg higher throughout can be pulled
+    into another group; with centring, real differences in level are ignored.
+    """
+    return X - X.mean(axis=1, keepdims=True) if center else X
 
 
 class GBTMMethod(ClusterMethod):
@@ -60,6 +73,7 @@ class GBTMMethod(ClusterMethod):
         )
 
     def _fit(self, X, lengths):
+        X = _center(X, self.params.get("center", False))
         n, T = X.shape
         self.B_ = self._basis(T)
         proj = np.linalg.pinv(self.B_)  # (p, T): least-squares projection
@@ -94,7 +108,7 @@ class GBTMMethod(ClusterMethod):
         return self.posterior_.argmax(axis=1)
 
     def _predict(self, X, lengths):
-        return self._loglik(X).argmax(axis=1)
+        return self._loglik(_center(X, self.params.get("center", False))).argmax(axis=1)
 
     def group_curves(self, n_times: int | None = None) -> np.ndarray:
         """Fitted mean trajectory of each group, shape ``(k, n_times)``."""
@@ -128,10 +142,11 @@ class DTWKMeansMethod(ClusterMethod):
             max_iter=50,
             random_state=self.random_state,
         )
+        X = _center(X, self.params.get("center", False))
         return self.model_.fit_predict(X[:, :, None])
 
     def _predict(self, X, lengths):
-        return self.model_.predict(X[:, :, None])
+        return self.model_.predict(_center(X, self.params.get("center", False))[:, :, None])
 
     def group_curves(self) -> np.ndarray:
         return self.model_.cluster_centers_[:, :, 0]

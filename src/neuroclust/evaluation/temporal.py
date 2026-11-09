@@ -40,9 +40,10 @@ def transition_matrix(
     n = n_states or int(labels.max()) + 1
     T = np.zeros((n, n))
     for seq in _split(labels, lengths):
-        seq = seq[seq >= 0]
         if len(seq) > 1:
-            np.add.at(T, (seq[:-1], seq[1:]), 1)
+            a, b = seq[:-1], seq[1:]
+            ok = (a >= 0) & (b >= 0)  # noise interrupts a sequence; never bridge across it
+            np.add.at(T, (a[ok], b[ok]), 1)
     return T / np.maximum(T.sum(axis=1, keepdims=True), 1)
 
 

@@ -1,0 +1,13 @@
+name: multiverse
+question: How much do reasonable preprocessing choices change the answer on the same data?
+grid:
+  pipeline.window_min: [10, 60]
+  pipeline.scaling: [standard, robust]
+  pipeline.per_patient_scaling: [false, true]
+  pipeline.remove_artefacts: [true, false]
+  pipeline.missing: [drop, median]
+seeds: [0]
+notes: >
+  32 defensible pipelines ("universes") on one cohort. Every choice here appears in
+  published work; none is wrong. The spread of results is the configuration sensitivity
+  the review warns about.

@@ -43,7 +43,10 @@ class SOMMethod(ClusterMethod):
             learning_rate=self.params.get("learning_rate", 0.5),
             random_seed=self.random_state,
         )
-        self.som_.pca_weights_init(X)
+        if X.shape[1] >= 2:
+            self.som_.pca_weights_init(X)
+        else:  # PCA initialisation needs two features
+            self.som_.random_weights_init(X)
         self.som_.train(X, self.params.get("n_iter", 20 * len(X)), random_order=True)
         self.codebook_ = self.som_.get_weights().reshape(g * g, -1)
         Z = linkage(self.codebook_, method="ward")

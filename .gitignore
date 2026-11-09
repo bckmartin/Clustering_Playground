@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.ipynb_checkpoints/
+# Quarto build output
+report/_site/
+report/.quarto/
+report/**/*_files/
+report/**/*.quarto_ipynb
+# large intermediate caches (results/*.csv are small and committed)
+results/**/*.pkl

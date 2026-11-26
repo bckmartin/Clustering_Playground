@@ -13,10 +13,6 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 With enough patients, clusters found in one cohort transfer well to an independent cohort.
 With ten patients, some methods (notably the HMM) produce clusters that neither transfer
@@ -24,9 +20,7 @@ nor replicate.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("validation")
-print(design_markdown(meta))
 ```
 
 Two questions, both answerable in a real study **without** ground truth:
@@ -57,6 +51,15 @@ sweep_figure(df, "synth.n_patients", "replication", x_title="Patients in each co
   this simulation, validation is cheap to do and very informative.
 * Replication can be computed without any ground truth. It is one of the most useful checks
   available to a real study.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::
 
 ## References
 

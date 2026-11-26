@@ -1,0 +1,63 @@
+/*-- scss:rules --*/
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+/* Shared layout and components. Colours come from CSS variables set in theme(-dark).scss. */
+
+/* Typography and rhythm */
+body { line-height: 1.65; }
+main h2 { margin-top: 2.6rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--nc-border); }
+main h3 { margin-top: 1.8rem; }
+.quarto-title .subtitle { color: var(--nc-muted); font-weight: 400; }
+.lead { font-size: 1.2rem; line-height: 1.6; color: var(--nc-ink); margin: 1.5rem 0 0.5rem; }
+
+/* Figures: breathing room, quiet captions */
+.cell-output-display, .quarto-figure { margin: 1.6rem 0 2rem; }
+.figure-caption, figcaption { color: var(--nc-muted); font-size: 0.9rem; line-height: 1.5; }
+
+/* Key message at the top of every page */
+.takeaway {
+  font-size: 1.12rem; line-height: 1.6;
+  background: var(--nc-accent-soft);
+  border-left: 4px solid var(--nc-accent);
+  border-radius: 0 8px 8px 0;
+  padding: 0.9rem 1.2rem; margin: 1.2rem 0 1.6rem;
+}
+.takeaway p:last-child { margin-bottom: 0; }
+
+/* "At a glance" stat tiles on method pages */
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 0.5rem 0 0.3rem; }
+.glance-tile { border: 1px solid var(--nc-border); border-radius: 10px; padding: 0.7rem 0.9rem; background: var(--nc-surface); cursor: help; }
+.glance-value { font-size: 1.6rem; font-weight: 650; line-height: 1.2; color: var(--nc-ink); font-variant-numeric: tabular-nums; }
+.glance-label { font-size: 0.82rem; color: var(--nc-muted); }
+.glance-note { font-size: 0.8rem; color: var(--nc-muted); margin-bottom: 1.5rem; }
+
+/* Home page cards */
+.home-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin: 1rem 0 1.5rem; }
+.home-card {
+  display: flex; flex-direction: column; gap: 0.35rem;
+  padding: 1.1rem 1.2rem; border: 1px solid var(--nc-border); border-radius: 12px;
+  background: var(--nc-surface); color: var(--nc-ink); text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.home-card:hover { border-color: var(--nc-accent); transform: translateY(-2px); color: var(--nc-ink); }
+.home-card-step { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--nc-accent); font-weight: 600; }
+.home-card-title { font-size: 1.1rem; font-weight: 650; }
+.home-card-text { font-size: 0.9rem; color: var(--nc-muted); line-height: 1.45; }
+
+/* Tabs and collapsible boxes */
+.panel-tabset { margin: 1rem 0 2rem; }
+.panel-tabset .tab-content { padding: 1rem 0.2rem 0.2rem; }
+.callout { margin: 1.5rem 0; }
+
+/* Sidebar: section labels read as headings, not links */
+.sidebar-item-section > .sidebar-item-container .sidebar-item-text { font-weight: 600; }
+#quarto-sidebar .sidebar-item a.active { font-weight: 600; }
+
+/* Tables */
+table { font-size: 0.9rem; }
+
+/* Phone width: keep a 16px gutter and no horizontal scroll */
+@media (max-width: 576px) {
+  .home-cards { grid-template-columns: 1fr; }
+  .lead { font-size: 1.08rem; }
+  .glance-value { font-size: 1.35rem; }
+}

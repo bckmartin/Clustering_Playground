@@ -19,12 +19,6 @@ style.use()
 cohort, data, labels = default_run()
 ```
 
-::: {.callout-warning appearance="simple"}
-**Everything here is simulated.** The generator produces physiologically *plausible* signals so
-that clustering methods can be scored against a known truth. It is not a model of any real
-patient, and none of the numbers on this site are clinical findings.
-:::
-
 ::: {.takeaway}
 Real ICU data have no ground truth, so we cannot know whether a clustering is "right". A
 simulator lets us plant the truth, add realistic difficulties one at a time, and watch how each

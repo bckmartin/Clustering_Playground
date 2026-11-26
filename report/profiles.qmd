@@ -20,14 +20,9 @@ colors = {i: style.STATE_COLORS[k] for i, k in enumerate(STATE_KEYS)}
 names = {i: style.STATE_SHORT[k] for i, k in enumerate(STATE_KEYS)}
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**. The profiles describe simulated states, not clinical
-phenotypes.
-:::
-
 ::: {.takeaway}
 A cluster is only useful if it can be described in physiological terms. Radar ("spider") plots
-show a cluster's typical value on every monitored variable at once: its multimodal fingerprint.
+show a cluster's typical value on every monitored variable at once: its multimodal fingerprint. (These are simulated states, not clinical phenotypes.)
 :::
 
 ## How to read these plots

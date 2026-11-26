@@ -9,7 +9,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from IPython.display import Markdown
 from neuroclust import style, evaluation as ev
-from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.report import glance, default_run, root_path, load_experiment, sweep_figure
 from neuroclust.viz.radar import radar_plotly, radar_small_multiples
 from neuroclust.viz.mechanisms.hierarchical import hierarchical_steps
 style.use()
@@ -18,17 +18,17 @@ metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_in
 KEYS = ["hierarchical_ward", "hierarchical_average"]
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**. The results show how the method behaves under controlled
-conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Hierarchical clustering builds a whole tree of nested groups, from single windows up to one big
 cluster, and you choose *k* by cutting the tree. The tree is easy to show and explain, but the
 **linkage rule** (how the distance between two groups is defined) quietly decides what the
 clusters look like.
 :::
+
+```{python}
+#| output: asis
+print(glance("hierarchical_ward", " (Ward)"))
+```
 
 ## Intuition
 
@@ -119,7 +119,11 @@ print(f"Without cleaning, average linkage drops from ARI {off.loc[(0, 'hierarchi
       f"returns {fmt(sizes['hierarchical_ward'])}.")
 ```
 
-## Strengths
+## In practice
+
+::: {.panel-tabset}
+
+### Strengths
 
 * The dendrogram shows the structure at **every** *k* at once, which makes the choice of *k*
   visible rather than hidden.
@@ -127,7 +131,7 @@ print(f"Without cleaning, average linkage drops from ARI {off.loc[(0, 'hierarchi
 * Any distance and linkage can be used, which makes it flexible for unusual features.
 * Ward linkage reaches accuracy close to k-means on the default cohort.
 
-## Weaknesses
+### Weaknesses
 
 * Greedy merges cannot be undone; one early mistake propagates up the tree.
 * Quadratic memory and time: large monitoring datasets need subsampling or aggregation first.
@@ -159,7 +163,7 @@ print(f"A caution when reading comparisons: in the [imbalance experiment](../exp
       "linkage with artefacts helps it here, so a single scenario can make either linkage look best.")
 ```
 
-## When to use it in neurocritical care
+### When to use it
 
 Useful when the sample is small enough to inspect a tree, for example patient-level or
 daily summaries of ICP, CPP, PRx and PbtO₂, and when showing the nested structure is part of
@@ -167,13 +171,13 @@ the message. If you use it, report the linkage and distance you chose, clean art
 (especially with average linkage), and check whether the main conclusions survive a different
 linkage or a different *k*.
 
-## In the reviewed literature
+### In the literature
 
 Hierarchical clustering was the most common method in the systematic review by @tas2025, used in
 **10 of 18** studies. MOCAIP, an analysis of ICP pulse waveform morphology used in 2 of the
 studies, is also based on hierarchical clustering.
 
-## Code
+### Code
 
 ```python
 from neuroclust.methods import make_method
@@ -183,6 +187,8 @@ ward.labels_            # cluster per window
 ward.linkage_matrix()   # SciPy linkage matrix of the fitted subsample, for dendrograms
 ward.fit_index_         # which windows were used to build the tree
 ```
+
+:::
 
 ## References
 

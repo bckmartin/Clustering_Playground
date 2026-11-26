@@ -14,19 +14,13 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Real physiological states are not round blobs. As states become elongated and curved, every
 method loses accuracy. Average linkage collapses; the HMM degrades least.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("shape")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -44,3 +38,12 @@ sweep_figure(df, "synth.shape", "ari", x_title="Within-state elongation / curvat
 * Average linkage is very sensitive to elongated tails: it starts to chain clusters together
   and leaves tiny leftover clusters.
 * Using time (HMM) helps more than modelling shape.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

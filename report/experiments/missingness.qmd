@@ -14,19 +14,13 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Dropping incomplete windows costs data but keeps the clusters honest. Filling gaps with the
 median quietly invents "average" windows that drag clusters together.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("missingness")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -57,3 +51,12 @@ fig.show()
   the result.
 * Median imputation places windows in the middle of feature space, between the states. The
   HMM suffers most, because imputed windows break the temporal coherence it relies on.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

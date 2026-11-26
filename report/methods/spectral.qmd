@@ -9,7 +9,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from IPython.display import Markdown
 from neuroclust import style, evaluation as ev
-from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.report import glance, default_run, root_path, load_experiment, sweep_figure
 from neuroclust.viz.radar import radar_plotly, radar_small_multiples
 from neuroclust.viz.mechanisms.spectral import spectral_steps
 style.use()
@@ -18,17 +18,17 @@ metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_in
 KEY = "spectral"
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**. The results show how the method behaves under controlled
-conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Spectral clustering does not look at distances to a centre. It asks which windows are
 **connected** through chains of close neighbours, and cuts the resulting graph where it has the
 fewest links. That lets it follow curved or stretched shapes, but it also means that anything
 which disconnects the graph, such as a patient with an unusual baseline, can become a cluster.
 :::
+
+```{python}
+#| output: asis
+print(glance("spectral"))
+```
 
 ## Intuition
 
@@ -139,7 +139,11 @@ print(f"At heterogeneity {hi:g} with cohort-wide scaling, spectral clustering's 
       "The clusters then describe *who* the windows came from, not *which state* they were in.")
 ```
 
-## Strengths
+## In practice
+
+::: {.panel-tabset}
+
+### Strengths
 
 * Can follow connected, non-convex shapes that defeat centroid-based methods.
 * Only needs a notion of similarity between windows, so it can work with any kernel or distance,
@@ -157,7 +161,7 @@ print(f"The shape advantage needs gaps between the shapes. In this playground's 
       f"{shape_ari['kmeans']:.2f} for k-means and {shape_ari['gmm']:.2f} for the Gaussian mixture.")
 ```
 
-## Weaknesses
+### Weaknesses
 
 * Sensitive to how the graph is built (number of neighbours, kernel width); there is no
   universally right choice.
@@ -168,19 +172,19 @@ print(f"The shape advantage needs gaps between the shapes. In this playground's 
 * No natural way to label new data without an extra step (here, nearest neighbours).
 * Ignores time order.
 
-## When to use it in neurocritical care
+### When to use it
 
 Worth trying when the structure of interest is a connected but irregularly shaped region, or
 when a custom similarity measure between segments (for example between EEG epochs) is more
 meaningful than distance in feature space. Check first whether the neighbour graph simply
 reflects which patient each window came from, for example by counting patients per cluster.
 
-## In the reviewed literature
+### In the literature
 
 Spectral clustering was used in **1 of 18** studies in @tas2025: @narula2021 applied it to EEG
 burst suppression.
 
-## Code
+### Code
 
 ```python
 from neuroclust.methods import make_method
@@ -188,6 +192,8 @@ model = make_method("spectral", n_clusters=4, random_state=0, n_neighbors=15).fi
 model.labels_          # cluster per window
 model.fit_index_       # windows used to build the graph (at most 3,000)
 ```
+
+:::
 
 ## References
 

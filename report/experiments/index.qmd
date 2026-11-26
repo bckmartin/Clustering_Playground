@@ -14,11 +14,6 @@ from neuroclust.report import root_path, load_experiment
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not
-clinical findings.
-:::
-
 Each experiment starts from the same default cohort (40 patients, 24 h, four states,
 10-minute windows), changes **one** thing (the noise experiment also uses 2-minute windows,
 and the trajectory experiments use the 72-hour trajectory cohort), and scores every method against the known truth.
@@ -27,20 +22,32 @@ show the mean ± 1 SD across them. Configurations live in `experiments/configs/`
 are cached in `results/experiments/` together with the exact configuration that produced
 them.
 
+### The data get harder
+
 | Experiment | Question |
 |---|---|
 | [Separation](separation.qmd) | How far apart must states be before the methods can find them? |
-| [Sample size](sample_size.qmd) | How many patients does each method need? |
-| [Heterogeneity](heterogeneity.qmd) | Do differences between patients hide the shared states? |
 | [Noise](noise.qmd) | Which methods tolerate noisy measurements, and does using time help? |
 | [Artefacts](artefacts.qmd) | How much do uncleaned artefacts hurt? |
 | [Missing data](missingness.qmd) | Does it matter how we handle gaps? |
+| [Heterogeneity](heterogeneity.qmd) | Do differences between patients hide the shared states? |
 | [Rare states](imbalance.qmd) | Can the methods find rare states? |
 | [Cluster shape](shape.qmd) | What if clusters are elongated and curved? |
+
+### Study design choices
+
+| Experiment | Question |
+|---|---|
+| [Sample size](sample_size.qmd) | How many patients does each method need? |
 | [Number of clusters](n_clusters.qmd) | What if k is wrong, and can we tell? |
 | [Window length](window_length.qmd) | How does aggregation change what we find? |
 | [Multimodality](modalities.qmd) | How much does each added signal help? |
 | [Multiverse](multiverse.qmd) | How much do defensible preprocessing choices change the answer? |
+
+### Do results hold up?
+
+| Experiment | Question |
+|---|---|
 | [External validation](validation.qmd) | Do clusters hold up in an independent cohort? |
 | [Trajectories](trajectories.qmd) | When can trajectory methods recover patient groups? |
 

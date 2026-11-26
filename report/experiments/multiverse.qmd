@@ -13,10 +13,6 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 The same cohort, analysed with 32 reasonable preprocessing pipelines, gives answers that range
 from excellent to useless, for some methods more than others. This is the configuration
@@ -24,9 +20,7 @@ sensitivity the systematic review warns about.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("multiverse")
-print(design_markdown(meta))
 ```
 
 A **multiverse analysis** [@steegen2016] runs every combination of defensible analysis choices
@@ -76,6 +70,15 @@ pd.DataFrame(rows).round(2)
   of the main choices, shows how much the conclusion depends on the pipeline.
 * Methods differ in their sensitivity. Robustness to analysis choices is itself a property
   worth reporting.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::
 
 ## References
 

@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from scipy.optimize import linear_sum_assignment
 from neuroclust import style, evaluation as ev
 from neuroclust.methods import make_method
-from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.report import glance, default_run, root_path, load_experiment, sweep_figure
 from neuroclust.synth import STATE_KEYS
 from neuroclust.viz.methods import timeline_ribbons
 from neuroclust.viz.radar import radar_plotly
@@ -32,17 +32,17 @@ P_fit = hmm.transmat_[np.ix_(order, order)]
 P_true = ev.transition_matrix(data.y, data.lengths, n_states=4)
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**. The results show how the method behaves under controlled
-conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 A hidden Markov model (HMM) is a Gaussian mixture that knows the order of the windows. It
 assumes a patient stays in a state for a while and learns how likely each switch is. On our
 cohort it is not more accurate than k-means overall, but its state sequences flicker less and
 its episode durations are closer to the truth.
 :::
+
+```{python}
+#| output: asis
+print(glance("hmm"))
+```
 
 ## Intuition
 
@@ -167,7 +167,8 @@ rnames = {i: f"State → {style.STATE_SHORT[k]}" for i, k in enumerate(STATE_KEY
 radar_plotly(data.profiles, matched, colors, rnames).show()
 ```
 
-### When does time order help?
+::: {.callout-tip collapse="true"}
+## Deep dive: when does time order help, and when does it hurt?
 
 ```{python}
 #| output: asis
@@ -217,15 +218,21 @@ sweep_figure(df_het, "synth.heterogeneity", "ari", x_title="Between-patient hete
              methods=["kmeans", "gmm", "spectral", KEY]).show()
 ```
 
-## Strengths
+:::
+
+## In practice
+
+::: {.panel-tabset}
+
+### Strengths
 
 * Uses the time order of the windows, which every static method throws away.
 * Produces what clinicians and physiologists ask about directly: transition probabilities,
   episode durations and state sequences per patient.
 * Copes better than static methods with elongated, curved states, because neighbouring
-  windows help to label ambiguous ones (see the shape experiment above).
+  windows help to label ambiguous ones (see the [shape experiment](../experiments/shape.qmd)).
 
-## Weaknesses
+### Weaknesses
 
 ```{python}
 #| output: asis
@@ -238,7 +245,7 @@ print(f"* Not automatically more accurate: on the default cohort its ARI matches
       f"* Over-smoothing: wrong states persist, and short true episodes can be absorbed into "
       f"longer ones.\n"
       f"* Sensitive to between-patient offsets unless features are scaled per patient (see "
-      f"above), and to poorly separated states: at separation 0.6 its ARI is "
+      f"the Deep dive above), and to poorly separated states: at separation 0.6 its ARI is "
       f"{sep.loc[0.6, KEY]:.2f} against {sep.loc[0.6, 'kmeans']:.2f} for k-means.\n"
       f"* Sensitive to how gaps are filled: with {mis_max:.0%} missing data filled by the "
       f"median, its ARI drops to {mis.loc[(mis_max, 'median', KEY)]:.2f} (k-means "
@@ -250,7 +257,7 @@ print(f"* Not automatically more accurate: on the default cohort its ARI matches
       f"needs several random restarts.")
 ```
 
-## When to use it in neurocritical care
+### When to use it
 
 When the question is about **dynamics within patients**: how long phases with similar
 physiology last, how often they recur, and which tend to follow which. Use windows that are
@@ -258,14 +265,14 @@ short compared with the episodes of interest, keep patients and data gaps as sep
 sequences, and consider per-patient scaling when baselines differ widely. Compare its states
 with a static method on the same features; if they disagree, the disagreement is informative.
 
-## In the reviewed literature
+### In the literature
 
 Hidden Markov models were used in **1 of 18** studies in the systematic review by @tas2025,
 which modelled hourly ICP, CPP, PRx and RAP as hidden physiological states [@asgari2019]. The
 model on this page is in the spirit of that study, but runs on 10-minute windows of six
 synthetic features.
 
-## Code
+### Code
 
 ```python
 from neuroclust.methods import make_method
@@ -275,6 +282,8 @@ model.transmat_        # fitted transition matrix
 from neuroclust.evaluation import dwell_times, switch_rate
 dwell_times(model.labels_, data.lengths)   # episode lengths per state, in windows
 ```
+
+:::
 
 ## References
 

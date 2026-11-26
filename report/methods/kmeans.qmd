@@ -9,7 +9,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from IPython.display import Markdown
 from neuroclust import style, evaluation as ev
-from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.report import glance, default_run, root_path, load_experiment, sweep_figure
 from neuroclust.viz.radar import radar_plotly, radar_small_multiples
 from neuroclust.viz.mechanisms import kmeans_steps
 style.use()
@@ -18,16 +18,16 @@ metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_in
 KEY = "kmeans"
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**. The results show how the method behaves under controlled
-conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 k-means splits the data into *k* compact, roughly round groups of similar size. It is fast,
 simple and surprisingly hard to beat when clusters really are compact. But it always returns
 exactly *k* clusters, whether or not they exist.
 :::
+
+```{python}
+#| output: asis
+print(glance("kmeans"))
+```
 
 ## Intuition
 
@@ -86,13 +86,17 @@ sweep_figure(df, "synth.shape", "ari", x_title="Within-state elongation / curvat
              methods=["kmeans", "hierarchical_average", "gmm", "spectral", "hmm"]).show()
 ```
 
-## Strengths
+## In practice
+
+::: {.panel-tabset}
+
+### Strengths
 
 * Fast and scales to millions of windows; easy to explain to clinicians.
 * Centroids are directly interpretable as "typical physiology" of a group.
 * Very stable across resamples of patients when clusters are compact.
 
-## Weaknesses
+### Weaknesses
 
 * *k* must be chosen in advance; the algorithm will always find *k* groups, even in data
   without structure (see [Number of clusters](../experiments/n_clusters.qmd)).
@@ -100,19 +104,19 @@ sweep_figure(df, "synth.shape", "ari", x_title="Within-state elongation / curvat
   (an uncleaned ICP spike drags a centroid).
 * Ignores time: consecutive windows of the same patient are treated as independent.
 
-## When to use it in neurocritical care
+### When to use it
 
 A good **baseline** for cross-sectional phenotyping of aggregated monitoring data, e.g. hourly
 or daily summaries of ICP, CPP, PRx and PbtO₂, once artefacts are removed and features are
 scaled. Report its results next to a method that relaxes its assumptions (a Gaussian mixture or
 an HMM), and always check stability and sensitivity to *k*.
 
-## In the reviewed literature
+### In the literature
 
 k-means was used in **6 of 18** studies in the systematic review by @tas2025, making it the
 second most common method after hierarchical clustering.
 
-## Code
+### Code
 
 ```python
 from neuroclust.methods import make_method
@@ -120,6 +124,8 @@ model = make_method("kmeans", n_clusters=4, random_state=0).fit(data.X)
 model.labels_          # cluster per window
 model.centers_         # centroids in scaled feature space
 ```
+
+:::
 
 ## References
 

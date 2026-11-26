@@ -13,10 +13,6 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Aggregation is a modelling choice. Hourly windows, common in the literature, mix several
 states and blur the clusters. The HMM suffers most, because hourly sequences are short and
@@ -24,9 +20,7 @@ coarse.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("window_length")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -45,3 +39,12 @@ sweep_figure(df, "pipeline.window_min", "ari", x_title="Window length (minutes)"
   physiology of interest changes.
 * The HMM needs enough consecutive windows per patient to learn transitions: 24 hourly windows
   per patient, with gaps, are too few.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

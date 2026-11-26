@@ -13,10 +13,6 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Every method happily returns whatever *k* you ask for. In this well-behaved setting the
 intrinsic metrics do point to the true *k* = 4, but only because the states are
@@ -24,9 +20,7 @@ reasonably separated and only mildly curved.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("n_clusters")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -62,3 +56,12 @@ fig.show()
   other experiments), these curves flatten and *k* becomes a judgement call.
 * Report results for neighbouring values of *k*, and show how clusters split and merge as *k*
   changes.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

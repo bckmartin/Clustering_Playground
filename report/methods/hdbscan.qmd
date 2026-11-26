@@ -9,7 +9,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from IPython.display import Markdown
 from neuroclust import style, evaluation as ev
-from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.report import glance, default_run, root_path, load_experiment, sweep_figure
 from neuroclust.viz.radar import radar_plotly, radar_small_multiples
 from neuroclust.viz.mechanisms.hdbscan import hdbscan_steps
 style.use()
@@ -18,17 +18,17 @@ metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_in
 KEY = "hdbscan"
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**. The results show how the method behaves under controlled
-conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 HDBSCAN looks for regions where windows are packed densely, separated by sparser regions. It
 needs no *k*, finds clusters of any shape, and is allowed to say "this window belongs nowhere"
 (noise). On overlapping physiological states without clear gaps, that honesty has a price:
 most windows end up unlabelled.
 :::
+
+```{python}
+#| output: asis
+print(glance("hdbscan"))
+```
 
 ## Intuition
 
@@ -136,7 +136,11 @@ print(f"At heterogeneity {hi:g} with cohort-wide scaling, HDBSCAN finds on avera
       "apart for density valleys to appear between them.")
 ```
 
-## Strengths
+## In practice
+
+::: {.panel-tabset}
+
+### Strengths
 
 * No *k* to choose: the number of clusters is a result, which is useful when the question is
   "how many distinct regimes are there?".
@@ -144,7 +148,7 @@ print(f"At heterogeneity {hi:g} with cohort-wide scaling, HDBSCAN finds on avera
 * Explicit **noise** label: outlying or transitional windows are not forced into a cluster, and
   the windows that are clustered tend to be very pure.
 
-## Weaknesses
+### Weaknesses
 
 * Needs real density gaps between groups. Overlapping states, as in most physiological data,
   leave most windows labelled noise, and the share of noise must always be reported.
@@ -155,7 +159,7 @@ print(f"At heterogeneity {hi:g} with cohort-wide scaling, HDBSCAN finds on avera
   is ignored by silhouette), so scores are hard to compare with other methods.
 * Ignores time order.
 
-## When to use it in neurocritical care
+### When to use it
 
 Worth considering for exploratory questions where the number of groups is genuinely unknown
 and leaving ambiguous periods unlabelled is acceptable, for example screening a large set of
@@ -163,14 +167,14 @@ monitoring windows for rare, well-separated patterns. Report the noise fraction 
 cluster result, try several `min_cluster_size` values, and check whether clusters line up with
 individual patients.
 
-## In the reviewed literature
+### In the literature
 
 None of the **18** studies in @tas2025 used HDBSCAN or another density-based method. The review
 mentions density-based clustering as one of the method families; it is included here because it
 answers a question the other methods cannot (*how many* groups, and which windows belong to
 none).
 
-## Code
+### Code
 
 ```python
 from neuroclust.methods import make_method
@@ -179,6 +183,8 @@ model.labels_              # cluster per window; -1 = noise
 model.n_clusters_found     # number of clusters (noise excluded)
 (model.labels_ < 0).mean() # share of windows labelled noise
 ```
+
+:::
 
 ## References
 

@@ -16,16 +16,45 @@ website:
   repo-url: https://github.com/example/unsupervised_clustering_techniques
   page-navigation: true
   reader-mode: false
+  announcement:
+    icon: info-circle
+    dismissable: true
+    type: warning
+    position: below-navbar
+    content: "**All data on this site are synthetic.** Results show how methods behave, not clinical findings."
   navbar:
     left:
       - href: index.qmd
         text: Home
       - href: data.qmd
-        text: Synthetic data
-      - href: pipeline.qmd
-        text: Preprocessing
-      - text: Methods
-        menu:
+        text: Background
+      - href: methods/kmeans.qmd
+        text: Methods
+      - href: experiments/index.qmd
+        text: Experiments
+      - href: profiles.qmd
+        text: State profiles
+      - href: cheatsheet.qmd
+        text: Cheat sheet
+    right:
+      - icon: github
+        href: https://github.com/example/unsupervised_clustering_techniques
+  sidebar:
+    style: docked
+    collapse-level: 1
+    contents:
+      - href: index.qmd
+        text: Home
+      - section: "Background"
+        contents:
+          - href: data.qmd
+            text: The synthetic ICU
+          - href: pipeline.qmd
+            text: Preprocessing
+          - href: evaluation.qmd
+            text: How we score clusters
+      - section: "Methods"
+        contents:
           - methods/kmeans.qmd
           - methods/hierarchical.qmd
           - methods/gmm.qmd
@@ -34,32 +63,34 @@ website:
           - methods/som.qmd
           - methods/hmm.qmd
           - methods/trajectory.qmd
-      - href: evaluation.qmd
-        text: Evaluation
-      - text: Experiments
-        menu:
-          - experiments/index.qmd
-          - experiments/separation.qmd
-          - experiments/sample_size.qmd
-          - experiments/heterogeneity.qmd
-          - experiments/noise.qmd
-          - experiments/artefacts.qmd
-          - experiments/missingness.qmd
-          - experiments/imbalance.qmd
-          - experiments/shape.qmd
-          - experiments/n_clusters.qmd
-          - experiments/window_length.qmd
-          - experiments/modalities.qmd
-          - experiments/multiverse.qmd
-          - experiments/validation.qmd
-          - experiments/trajectories.qmd
-      - href: profiles.qmd
-        text: State profiles
-      - href: cheatsheet.qmd
-        text: Cheat sheet
-    right:
-      - icon: github
-        href: https://github.com/example/unsupervised_clustering_techniques
+      - section: "Experiments"
+        contents:
+          - href: experiments/index.qmd
+            text: Overview & scorecard
+          - section: "The data get harder"
+            contents:
+              - experiments/separation.qmd
+              - experiments/noise.qmd
+              - experiments/artefacts.qmd
+              - experiments/missingness.qmd
+              - experiments/heterogeneity.qmd
+              - experiments/imbalance.qmd
+              - experiments/shape.qmd
+          - section: "Study design choices"
+            contents:
+              - experiments/sample_size.qmd
+              - experiments/n_clusters.qmd
+              - experiments/window_length.qmd
+              - experiments/modalities.qmd
+              - experiments/multiverse.qmd
+          - section: "Do results hold up?"
+            contents:
+              - experiments/validation.qmd
+              - experiments/trajectories.qmd
+      - section: "Results"
+        contents:
+          - profiles.qmd
+          - cheatsheet.qmd
   page-footer:
     left: "All data on this site are **synthetic**. Results describe method behaviour, not clinical findings."
     right: "MIT licence"
@@ -67,10 +98,14 @@ website:
 format:
   html:
     theme:
-      light: [cosmo, assets/theme.scss]
-      dark: [darkly, assets/theme-dark.scss]
+      light: [cosmo, assets/theme.scss, assets/components.scss]
+      dark: [darkly, assets/theme-dark.scss, assets/components.scss]
     toc: true
     toc-depth: 2
+    toc-title: On this page
+    grid:
+      sidebar-width: 260px
+      body-width: 860px
     fig-cap-location: bottom
     code-fold: true
     smooth-scroll: true

@@ -13,10 +13,6 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Average accuracy barely depends on cohort size, because every patient contributes many windows.
 What small cohorts lose is **reliability**: results vary much more from one cohort to the next,
@@ -24,9 +20,7 @@ and clusters are less stable. The HMM and spectral clustering need about 20 pati
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("sample_size")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -55,6 +49,15 @@ sweep_figure(df, "synth.n_patients", "stability", x_title="Number of patients (l
   which is another reason why [external validation](validation.qmd) matters.
 * Models with more parameters (the HMM's transition matrix and full covariances, the
   graph of spectral clustering) need more data before they settle.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::
 
 ## References
 

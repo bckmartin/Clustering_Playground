@@ -13,30 +13,46 @@ metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_in
 
 ![Simulate multimodal monitoring with known latent states, cluster it with the methods used in neurocritical care research, and profile what each cluster means.](assets/hero.png){fig-alt="Three panels: synthetic ICP, PbtO2 and PRx signals with coloured true states; the same hours labelled by k-means, GMM, HDBSCAN and HMM; and a radar plot of the four state profiles."}
 
-::: {.callout-warning}
-## Synthetic data only
-Every signal, patient and result on this site is **simulated**. The results describe how
-clustering methods behave under controlled conditions. They are **not clinical findings** and
-must not be used to guide patient care.
+::: {.callout-warning appearance="simple"}
+**Synthetic data only.** Every signal, patient and result on this site is simulated. Results
+describe how clustering methods behave under controlled conditions. They are **not clinical
+findings** and must not guide patient care.
 :::
 
-## Why this exists
+::: {.lead}
+In real ICU data nobody knows the "right" clusters. Here we simulate multimodal monitoring
+(ICP, MAP, CPP, PRx, PbtO₂, heart rate, EEG) with a **known truth**, run the clustering
+methods used in neurocritical care research, and watch where each one succeeds or fails.
+:::
 
-Unsupervised clustering is increasingly used to find physiological states and patient phenotypes
-in neurocritical care. A recent systematic review of 18 studies [@tas2025] found:
+## Start here
 
-* a small set of dominant methods (hierarchical clustering in 10 studies, k-means in 6);
-* results that depend heavily on configuration choices;
-* validation in a second cohort in only **1 of 18** studies;
-* small samples (median **42** patients);
-* multimodal neuromonitoring combined in only **3** studies.
+```{=html}
+<div class="home-cards">
+  <a class="home-card" href="data.html">
+    <span class="home-card-step">1 · Background</span>
+    <span class="home-card-title">The synthetic ICU</span>
+    <span class="home-card-text">Four hidden physiological states, three patient trajectories, and realistic artefacts.</span>
+  </a>
+  <a class="home-card" href="methods/kmeans.html">
+    <span class="home-card-step">2 · Methods</span>
+    <span class="home-card-title">Eight methods, explained</span>
+    <span class="home-card-text">From k-means to hidden Markov models: intuition, mechanism, strengths and pitfalls.</span>
+  </a>
+  <a class="home-card" href="experiments/index.html">
+    <span class="home-card-step">3 · Experiments</span>
+    <span class="home-card-title">Where methods break</span>
+    <span class="home-card-text">Each experiment changes one thing: noise, sample size, patient differences, missing data…</span>
+  </a>
+  <a class="home-card" href="cheatsheet.html">
+    <span class="home-card-step">4 · Summary</span>
+    <span class="home-card-title">Cheat sheet</span>
+    <span class="home-card-text">All methods side by side, plus the questions to ask before choosing one.</span>
+  </a>
+</div>
+```
 
-In real data there is no ground truth, so it is hard to see how much these issues matter. This
-playground simulates ICU-like monitoring (ICP, MAP, CPP, PRx, PbtO₂, heart rate and an EEG
-feature) where the truth is known. That makes each method's mechanism, strengths and failure
-modes **visible**.
-
-## What we found
+## Six things we learned
 
 ```{python}
 #| output: asis
@@ -72,19 +88,21 @@ print(f"""
 """)
 ```
 
-## How to read this site
+## Why this project exists
 
-| Section | What you'll find |
-|---|---|
-| [Synthetic data](data.qmd) | How the simulated ICU works: states, trajectories, PRx, artefacts |
-| [Preprocessing](pipeline.qmd) | Cleaning, alignment, windowing, scaling, and why each choice matters |
-| Methods | One page per method: intuition, mechanism, strengths, weaknesses, when to use it |
-| [Evaluation](evaluation.qmd) | Extrinsic, intrinsic, stability, tendency and temporal metrics |
-| [Experiments](experiments/index.qmd) | One difficulty at a time, each answering one question |
-| [State profiles](profiles.qmd) | Spider plots of the multimodal fingerprint of every state and cluster |
-| [Cheat sheet](cheatsheet.qmd) | All methods side by side |
+A systematic review of unsupervised clustering in neurocritical care [@tas2025] found:
 
-## Reproduce everything
+* a small set of dominant methods (hierarchical clustering in 10 of 18 studies, k-means in 6);
+* results that depend heavily on configuration choices;
+* validation in a second cohort in only **1 of 18** studies;
+* small samples (median **42** patients);
+* multimodal neuromonitoring combined in only **3** studies.
+
+Without ground truth these issues are hard to see in real data. This playground makes them
+visible.
+
+::: {.callout-note collapse="true"}
+## Run it yourself
 
 ```bash
 git clone https://github.com/example/unsupervised_clustering_techniques
@@ -94,6 +112,7 @@ uv run pytest                        # tests
 uv run python experiments/run.py     # all experiments (cached in results/)
 quarto render report                 # this website
 ```
+:::
 
 ## References
 

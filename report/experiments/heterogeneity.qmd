@@ -14,10 +14,6 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 When patients differ in their baseline physiology, methods start clustering **patients**
 instead of **states**. Scaling each patient separately restores the states, at the cost of
@@ -25,9 +21,7 @@ discarding real differences in level between patients.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("heterogeneity")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -50,3 +44,12 @@ sweep_figure(df, "synth.heterogeneity", "ari", x_title="Between-patient heteroge
   removes genuine between-patient differences, e.g. a patient whose ICP is *always* high. The
   question being asked ("which states occur within patients?" vs. "which patients are alike?")
   should decide the scaling.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

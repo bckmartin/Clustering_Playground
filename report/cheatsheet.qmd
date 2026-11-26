@@ -14,11 +14,8 @@ metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_in
 traj = pd.read_csv(root_path("results", "default_cohort_trajectory_metrics.csv"))
 ```
 
-::: {.callout-note appearance="simple"}
 Numbers come from the synthetic default cohort (ARI, stability) and the 72-hour trajectory
-cohort (trajectory methods). They describe behaviour under these simulations, not performance
-on real patients.
-:::
+cohort (trajectory methods, marked \*).
 
 ```{python}
 #| label: tbl-cheatsheet

@@ -9,7 +9,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from IPython.display import Markdown
 from neuroclust import style, evaluation as ev
-from neuroclust.report import default_run, root_path, load_experiment, sweep_figure
+from neuroclust.report import glance, default_run, root_path, load_experiment, sweep_figure
 from neuroclust.viz.radar import radar_plotly, radar_small_multiples
 from neuroclust.viz.mechanisms.gmm import gmm_steps
 style.use()
@@ -18,17 +18,17 @@ metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv")).set_in
 KEY = "gmm"
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**. The results show how the method behaves under controlled
-conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 A Gaussian mixture describes the data as *k* overlapping bell-shaped clouds, each with its own
 centre, size and orientation. Every window gets a **probability** of belonging to each cluster,
 so uncertainty is part of the answer. It is the accessible stand-in in this playground for the
 model-based and Bayesian approaches in the literature.
 :::
+
+```{python}
+#| output: asis
+print(glance("gmm"))
+```
 
 ## Intuition
 
@@ -138,7 +138,11 @@ print(f"At {hi:.0%} missing data with median filling, the mixture's ARI falls to
       "component has largely learned the imputation, not a state.")
 ```
 
-## Strengths
+## In practice
+
+::: {.panel-tabset}
+
+### Strengths
 
 * Clusters may be elongated, tilted and of different sizes and spreads.
 * Soft membership makes uncertainty explicit: windows between states are flagged, not hidden.
@@ -147,7 +151,7 @@ print(f"At {hi:.0%} missing data with median filling, the mixture's ARI falls to
 * The same building block (Gaussian emissions) sits inside the
   [hidden Markov model](hmm.qmd), which adds time.
 
-## Weaknesses
+### Weaknesses
 
 * Still assumes each cluster is **one** Gaussian: curved or multi-modal states are split or
   merged (see the [shape experiment](../experiments/shape.qmd)).
@@ -159,7 +163,7 @@ print(f"At {hi:.0%} missing data with median filling, the mixture's ARI falls to
   truly Gaussian.
 * Ignores time order.
 
-## When to use it in neurocritical care
+### When to use it
 
 A reasonable choice when clusters are expected to overlap, for example phases of evolving
 intracranial hypertension, and when it is useful to report how confident each assignment is.
@@ -167,7 +171,7 @@ Handle missing data with care (drop or model it rather than filling it with a co
 the feature set free of exact linear combinations, and compare BIC-chosen *k* with a
 substantively motivated *k* rather than trusting either alone.
 
-## In the reviewed literature
+### In the literature
 
 No reviewed study used a plain Gaussian mixture. **2 of 18** studies in @tas2025 used
 probabilistic graphical or Bayesian models, both by Åkerlund and colleagues on CENTER-TBI data
@@ -175,7 +179,7 @@ probabilistic graphical or Bayesian models, both by Åkerlund and colleagues on 
 clusters are defined by an explicit probability model, and membership is a probability rather
 than a hard label. The Gaussian mixture is the simplest member of that family.
 
-## Code
+### Code
 
 ```python
 from neuroclust.methods import make_method
@@ -184,6 +188,8 @@ model.labels_                  # most probable cluster per window
 model.predict_proba(data.X)    # membership probabilities, one column per cluster
 model.model_.bic(data.X)       # Bayesian information criterion (lower is better)
 ```
+
+:::
 
 ## References
 

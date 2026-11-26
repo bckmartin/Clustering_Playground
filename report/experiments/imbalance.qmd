@@ -14,19 +14,13 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 When one state dominates, ARI can rise while rare states disappear. Always look at per-state
 recovery, not only a single summary score.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("imbalance")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -75,3 +69,12 @@ fig.show()
 * Hypoxia episodes, the rarest here, are exactly the ones a clinical study would care
   about most. Report per-cluster sizes and per-state recall when the truth is known, and
   per-cluster sizes and profiles when it is not.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

@@ -16,11 +16,6 @@ cohort, data, labels = default_run()
 metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv"))
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**. Because the ground truth is known, we can check what
-the usual "no ground truth" metrics actually tell us.
-:::
-
 ::: {.takeaway}
 In a real study only intrinsic metrics, stability and tendency are available. Here we can
 compare them with the truth, and they often point in different directions.

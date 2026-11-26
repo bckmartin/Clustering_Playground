@@ -14,19 +14,13 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Uncleaned artefacts quietly degrade clustering. Simple, transparent artefact removal recovers
 almost all of the lost accuracy.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("artefacts")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -45,3 +39,12 @@ sweep_figure(df, "synth.artefacts_per_day", "ari", x_title="Artefacts per signal
   0 mmHg for 20 minutes) survive averaging and pull windows into nonsense regions.
 * The detectors used here are deliberately simple (range check, Hampel filter, flat-line
   detector; see [Preprocessing](../pipeline.qmd)). Slow ICP drift is not removed by any of them.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

@@ -235,3 +235,42 @@ def design_markdown(meta: dict) -> str:
 
 def _fmt_overrides(overrides: dict) -> str:
     return ", ".join(f"`{sec}.{k}` = {v}" for sec, d in overrides.items() for k, v in d.items())
+
+
+def glance(key: str, label: str = "") -> str:
+    """A row of "at a glance" stat tiles (HTML) for the top of a method page.
+
+    ``label`` is appended to the tile labels, e.g. " (Ward)".
+    """
+    from .methods import make_method
+
+    review = make_method(key).info.review_studies
+    if key == "gbtm":
+        traj = pd.read_csv(root_path("results", "default_cohort_trajectory_metrics.csv"))
+        ari = traj.set_index(["method", "center"])["ari"]
+        cohort = "72-hour synthetic trajectory cohort"
+        tiles = [
+            (ari["gbtm", False], "ARI, raw ICP", "Agreement with the true trajectory groups"),
+            (ari["gbtm", True], "ARI, baseline removed", "After subtracting each patient's mean"),
+            (ari["trajectory_kmeans", False], "DTW k-means ARI", "Raw hourly ICP, for comparison"),
+        ]
+    else:
+        metrics = pd.read_csv(root_path("results", "default_cohort_metrics.csv"))
+        m = metrics.set_index("method").loc[key]
+        cohort = "default synthetic cohort"
+        tiles = [
+            (m.ari, f"ARI vs true states{label}", "1 = perfect agreement, 0 = chance"),
+            (m.stability, f"Stability{label}", "Agreement between refits on 80% of patients"),
+            (m.silhouette, f"Silhouette{label}", "Internal compactness; not the same as accuracy"),
+        ]
+    tiles = [(f"{value:.2f}", label, tip) for value, label, tip in tiles]
+    family = "Studies using this method family in Tas et al. 2025"
+    tiles.append((f"{review or 0} / 18", "Reviewed studies", family))
+    cells = "".join(
+        f'<div class="glance-tile" title="{tip}"><div class="glance-value">{value}</div>'
+        f'<div class="glance-label">{label}</div></div>'
+        for value, label, tip in tiles
+    )
+    note = f"On the {cohort}. Tip: hover over a number to see what it means."
+    html = f'<div class="glance">{cells}</div><p class="glance-note">{note}</p>'
+    return f"```{{=html}}\n{html}\n```\n"

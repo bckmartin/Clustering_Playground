@@ -14,19 +14,13 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Below a separation of about half the reference distance, no method recovers the states. Every
 method still returns four tidy-looking clusters.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("separation")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -47,3 +41,12 @@ sweep_figure(df, "synth.separation", "ari", x_title="State separation (1 = refer
   GMM lead, while the HMM (0.31) and spectral clustering (0.39) still lag behind Ward and the SOM.
 * The Hopkins statistic is near 1 at **every** separation (see [Evaluation](../evaluation.qmd)),
   so it cannot warn you either.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

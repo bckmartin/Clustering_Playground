@@ -19,10 +19,6 @@ cohort, data, labels = default_run()
 pipe = data.config
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**.
-:::
-
 ::: {.takeaway}
 Clustering never sees raw signals. It sees the output of a pipeline, and every step in that
 pipeline is a choice that can change the clusters.

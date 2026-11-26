@@ -13,19 +13,13 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 ICP alone cannot tell the four states apart. Each added modality, especially PRx and PbtO₂,
 raises accuracy substantially. Multimodal monitoring is where clustering earns its keep.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("modalities")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -56,6 +50,15 @@ fig.show()
   measures a *different* physiological process.
 * Only 3 of the 18 studies in the systematic review combined two or more neuromonitoring
   signals [@tas2025]. In this simulation, that is where most of the gain lies.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::
 
 ## References
 

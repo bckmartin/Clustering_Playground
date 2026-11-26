@@ -13,10 +13,6 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown, me
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Trajectory groups are recoverable only when the trajectory signal is strong relative to
 patient-to-patient baseline differences. With realistic heterogeneity, both methods misassign
@@ -24,9 +20,7 @@ many patients.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("trajectory_heterogeneity")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -66,3 +60,12 @@ sweep_figure(df2, "synth.n_patients", "ari", x_title="Number of patients", y_tit
 * Collecting more patients does not remove a model misspecification.
 * Removing each patient's baseline answers a different question: it groups patients by the
   *shape* of their course, not their level. Choose deliberately.
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

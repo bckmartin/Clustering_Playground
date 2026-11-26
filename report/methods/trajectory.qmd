@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from neuroclust import style, evaluation as ev
 from neuroclust.methods import make_method
 from neuroclust.pipeline import PipelineConfig, patient_trajectories, run_pipeline
-from neuroclust.report import root_path
+from neuroclust.report import glance, root_path
 from neuroclust.synth import TRAJECTORY_KEYS, SynthConfig, generate_cohort
 from neuroclust.viz.mechanisms.trajectory import (
     bic_curve, dtw_vs_euclidean, gbtm_em, trajectory_fits)
@@ -36,11 +36,6 @@ fits = {name: make_method(key, n_clusters=3, random_state=0, center=c).fit(T)
 ari = {name: ev.ari(truth, m.labels_) for name, m in fits.items()}
 ```
 
-::: {.callout-note appearance="simple"}
-All data on this page are **synthetic**. The results show how the method behaves under controlled
-conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 Trajectory methods cluster *patients*, not windows: each patient is one curve over time.
 A group-based trajectory model (GBTM) says "each group follows its own smooth curve";
@@ -48,6 +43,11 @@ dynamic time warping (DTW) says "curves are similar if they have the same shape,
 different times". On our cohort neither timing nor curve shape is the main obstacle: different
 patient baselines are, and a mixture that removes each patient's mean level does best.
 :::
+
+```{python}
+#| output: asis
+print(glance("gbtm"))
+```
 
 ## Intuition
 
@@ -177,7 +177,8 @@ print(f"\n\nA check makes this concrete. Splitting patients into three groups by
       f"minus first 12 h) does not (ARI {ev.ari(raw, by['change']):.2f}).")
 ```
 
-### Posterior probabilities and BIC: the usual diagnostics
+::: {.callout-tip collapse="true"}
+## Deep dive: posterior probabilities and BIC, the usual diagnostics
 
 ```{python}
 #| output: asis
@@ -228,7 +229,13 @@ print(f"The BIC is lowest at k = {best_k['Raw ICP']} for raw ICP and at k = "
       "[@nagin2005]; here the BIC alone would have kept adding groups.")
 ```
 
-## Strengths
+:::
+
+## In practice
+
+::: {.panel-tabset}
+
+### Strengths
 
 * Answers a patient-level question ("which courses exist?") that window methods cannot.
 * The GBTM-like mixture gives smooth, interpretable group curves and membership probabilities
@@ -236,7 +243,7 @@ print(f"The BIC is lowest at k = {best_k['Raw ICP']} for raw ICP and at k = "
 * DTW k-means is robust to differences in timing, e.g. when the same event happens a few
   hours earlier in one patient than in another.
 
-## Weaknesses
+### Weaknesses
 
 * Needs many patients: every patient is a single data point.
 * The GBTM-like mixture has no random effects, so between-patient baseline differences can
@@ -248,7 +255,7 @@ print(f"The BIC is lowest at k = {best_k['Raw ICP']} for raw ICP and at k = "
 * Both need complete, aligned curves: gaps must be filled first, and the choice of variable,
   time resolution and time zero (admission, injury, start of monitoring) shapes the result.
 
-## When to use it in neurocritical care
+### When to use it
 
 When the question is about **courses over days** in a cohort large enough to have many
 patients per group, for example how ICP or PRx evolves during the first days of monitoring.
@@ -256,13 +263,13 @@ Check whether groups are driven by baseline level or by change over time (fit wi
 patient-level centring, or use models with random effects), report APP, group sizes and BIC
 together, and treat the groups as a description of the cohort rather than as natural kinds.
 
-## In the reviewed literature
+### In the literature
 
 Group-based trajectory modelling was used in **1 of 18** studies in the systematic review by
 @tas2025, to describe ICP trajectories [@jha2018]. DTW-based clustering was not among the
 reviewed methods; it is included here as a common alternative for time series.
 
-## Code
+### Code
 
 ```python
 from neuroclust.methods import make_method
@@ -274,6 +281,8 @@ gbtm.bic_              # for choosing the number of groups
 gbtm.group_curves()    # fitted polynomial curve per group
 dtw = make_method("trajectory_kmeans", n_clusters=3, random_state=0).fit(T)
 ```
+
+:::
 
 ## References
 

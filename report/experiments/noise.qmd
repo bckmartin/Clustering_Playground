@@ -13,10 +13,6 @@ from neuroclust.report import load_experiment, sweep_figure, design_markdown
 style.register_plotly_template()
 ```
 
-::: {.callout-note appearance="simple"}
-Synthetic data: these results describe how the methods behave under controlled conditions, not clinical findings.
-:::
-
 ::: {.takeaway}
 As measurement noise grows, static methods lose accuracy and start to flicker between states
 from one window to the next. The HMM degrades least, and its detected states stay as
@@ -24,9 +20,7 @@ persistent as the true ones.
 :::
 
 ```{python}
-#| output: asis
 df, meta = load_experiment("noise")
-print(design_markdown(meta))
 ```
 
 ```{python}
@@ -57,3 +51,12 @@ fig.show()
 * This experiment uses 2-minute windows. With 10-minute windows, averaging removes most white
   noise before clustering, so aggregation itself is a form of noise control (see
   [Window length](window_length.qmd)).
+
+::: {.callout-note collapse="true"}
+## How this experiment was run
+
+```{python}
+#| output: asis
+print(design_markdown(meta))
+```
+:::

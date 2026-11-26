@@ -14,6 +14,10 @@
       window.Plotly.relayout(el, upd);
     });
   }
+  // Figures drawn inside a collapsed box or hidden tab get the wrong width; resize when shown.
+  ["shown.bs.collapse", "shown.bs.tab"].forEach(function (ev) {
+    document.addEventListener(ev, function () { window.dispatchEvent(new Event("resize")); });
+  });
   window.addEventListener("load", function () {
     apply();
     new MutationObserver(apply).observe(document.body, {attributes: true, attributeFilter: ["class"]});

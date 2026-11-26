@@ -6,7 +6,13 @@ $body-bg: #1A1A19;
 $body-color: #F0EFEC;
 
 /*-- scss:rules --*/
-.figure-caption, figcaption { color: #C3C2B7; font-size: 0.95rem; }
-.takeaway { font-size: 1.15rem; border-left: 4px solid #56B4E9; padding-left: 0.8rem; margin: 1.2rem 0; }
+:root {
+  --nc-ink: #F0EFEC;
+  --nc-muted: #C3C2B7;
+  --nc-border: #3A3A37;
+  --nc-surface: #222221;
+  --nc-accent: #56B4E9;
+  --nc-accent-soft: #1F2A31;
+}
 /* Static PNG figures are drawn on white; give them a soft frame in dark mode. */
 img.img-fluid { background: #FFFFFF; border-radius: 6px; padding: 4px; }

@@ -140,7 +140,7 @@ plt.show()
 ```
 
 The design choices behind the generator, and what they imply for interpretation, are listed in
-[`docs/design_choices.md`](https://github.com/example/unsupervised_clustering_techniques/blob/main/docs/design_choices.md).
+[`docs/design_choices.md`](https://github.com/bckmartin/Clustering_Playground/blob/main/docs/design_choices.md).
 
 ## References
 

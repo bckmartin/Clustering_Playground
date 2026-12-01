@@ -105,8 +105,8 @@ visible.
 ## Run it yourself
 
 ```bash
-git clone https://github.com/example/unsupervised_clustering_techniques
-cd unsupervised_clustering_techniques
+git clone https://github.com/bckmartin/Clustering_Playground
+cd Clustering_Playground
 uv sync --all-groups
 uv run pytest                        # tests
 uv run python experiments/run.py     # all experiments (cached in results/)

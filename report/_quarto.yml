@@ -12,8 +12,8 @@ execute:
 website:
   title: "Clustering Playground"
   description: "How unsupervised clustering methods behave on synthetic multimodal neurocritical care monitoring data."
-  site-url: https://example.github.io/unsupervised_clustering_techniques/
-  repo-url: https://github.com/example/unsupervised_clustering_techniques
+  site-url: https://bckmartin.github.io/Clustering_Playground/
+  repo-url: https://github.com/bckmartin/Clustering_Playground
   page-navigation: true
   reader-mode: false
   announcement:
@@ -38,7 +38,7 @@ website:
         text: Cheat sheet
     right:
       - icon: github
-        href: https://github.com/example/unsupervised_clustering_techniques
+        href: https://github.com/bckmartin/Clustering_Playground
   sidebar:
     style: docked
     collapse-level: 1

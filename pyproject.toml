@@ -32,6 +32,7 @@ report = [
     "nbclient>=0.10",
     "ipykernel>=6.29",
     "tabulate>=0.9",
+    "quarto-cli>=1.7",
 ]
 
 [build-system]

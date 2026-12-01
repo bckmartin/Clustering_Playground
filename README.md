@@ -3,6 +3,8 @@
 **How do the unsupervised clustering methods used in neurocritical care research behave on
 multimodal ICU monitoring data when we *know* the right answer?**
 
+**📖 Website: [bckmartin.github.io/Clustering_Playground](https://bckmartin.github.io/Clustering_Playground/)**
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="figures/hero_dark.png">
   <img alt="Synthetic ICP, PbtO2 and PRx with true states; the same hours clustered by k-means, GMM, HDBSCAN and an HMM; radar plot of state profiles" src="figures/hero.png">
@@ -54,12 +56,14 @@ strengths and failure modes visible.
 Requires Python ≥ 3.11 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
+git clone https://github.com/bckmartin/Clustering_Playground.git
+cd Clustering_Playground
 uv sync --all-groups                      # install (pinned in uv.lock)
 uv run pytest                             # run the tests
 uv run python scripts/sanity_figures.py   # synthetic-data figures  -> figures/sanity/
 uv run python scripts/method_figures.py   # method comparison       -> figures/methods/
 uv run python experiments/run.py          # all experiments (cached) -> results/experiments/
-quarto render report                      # website                  -> report/_site/
+uv run quarto render report               # website                  -> report/_site/
 ```
 
 ```python
